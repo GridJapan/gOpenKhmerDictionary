@@ -2,9 +2,9 @@
 
 日本語をクメール語（カンボジア語）に訳すための、小さな辞書と仕組みです。会話・若者の言い方・SNS のコメントを対象にしています。
 
-翻訳の API もネットも使いません。手元の AI（Claude Code や Codex など）が、このリポジトリの手順を読み、辞書を引き、自分で訳し、道具で確かめます。
+翻訳の API もネットも使いません。手元の AI（Claude Code や Codex など）が、このリポジトリの手順を読み、辞書を引き、自分で訳し、スクリプトで確かめます。
 
-> 実験の第1版（0.1.4）です。設計と実験のために公開しています。訳の良し悪しは、カンボジアの学生さんたちに協力してもらい、確かめている途中です。大事な文は、クメール語の分かる人に見てもらってください。
+> 第一版（0.2.0）です。設計と実験のために公開しています。第一版の辞書は、いちばん裏付けの強い 30語だけです。訳の良し悪しは、カンボジアの学生さんたちに協力してもらい、確かめている途中です。大事な文は、クメール語の分かる人に見てもらってください。
 
 ## 試し方
 
@@ -18,20 +18,20 @@
 2. このフォルダで Claude Code を開き、次のように頼みます
 
    ```text
-   「推しが今日も最高、マジで神」を、友だちに言う若者言葉のクメール語に訳して
+   カンボジアの歌手の YouTube に「声がほんとにいい！ずっと応援してる」とコメントしたい。クメール語にして
    ```
 
    Claude Code は `.claude/skills/khmer-translate/SKILL.md`（スキル）を読み、辞書を引いて訳し、確かめた訳を返します。Codex などほかの AI は `AGENTS.md` から同じ手順を読みます。
 
-3. 道具を直接動かすこともできます
+3. スクリプトを直接動かすこともできます
 
    ```bash
    python3 tools/kh.py card
-   python3 tools/kh.py lookup --scene youth --respect くだけた --ja "この曲マジで神"
-   python3 tools/kh.py check  --scene youth --respect くだけた --ja "この曲マジで神" --km "បទនេះឡូយកប់មែនទែន"
+   python3 tools/kh.py lookup --scene sns --respect 普通 --ja "声がほんとにいい！ずっと応援してる"
+   python3 tools/kh.py check  --scene sns --respect 普通 --ja "声がほんとにいい！ずっと応援してる" --km "សម្លេងពិរោះម៉ង! គាំទ្ររហូត"
    ```
 
-   `examples/文.jsonl` に、試し用の文が 24 あります。
+   `examples/` に、試し用の文があります。
 
 ## 仕組み
 
@@ -40,13 +40,11 @@ AI のモデルには手を入れません。追加の学習も、翻訳の API 
 | 段 | AI が読むもの | 量 |
 | --- | --- | --- |
 | 1 | `SKILL.md`（`AGENTS.md`）の手順 | 約1,500字 |
-| 2 | `lookup` の出力（原文に当たった表の行・場面と敬意の決まり・文の型） | 1文につき数百字 |
+| 2 | `lookup` の出力（原文に当たった辞書の語・場面と敬意の決まり・文の型） | 1文につき数百字 |
 | 3 | `check` の出力（【OK】か【直す】と直す所） | 数行 |
 
-辞書の全部を AI が読むことはありません。lookup が、原文に当たった分だけを切り出します。
-
-- `lookup`：若者言葉・会話の決まり文句・口語と文語の言い換え・敬語・文の型のうち、原文に当たった行を出します
-- `check`：口調（会話に書き言葉が混ざる）・敬意（友だちにだけ使う人称を目上に使う など）・原文に無い人称・過去の目印・SNS の綴りの崩れ・表の言い方の使い忘れを止めます。意味が合っているかは見ません
+- `lookup`：辞書の 30語のうち日本語の意味が原文に出た語と、口語と文語の言い換え・敬語・文の型のうち原文に当たった行を出します
+- `check`：口調（会話に書き言葉が混ざる）・敬意（友だちにだけ使う人称を目上に使う など）・原文に無い人称・過去の目印・否定や数の落とし・SNS の綴りの崩れを止めます。意味が合っているかは見ません
 
 詳しくは [docs/設計と実験.md](docs/設計と実験.md) に、試した結果は [docs/実験/](docs/実験/) に書きました。
 
@@ -54,23 +52,23 @@ AI のモデルには手を入れません。追加の学習も、翻訳の API 
 
 | 場所 | 中身 |
 | --- | --- |
-| `data/youth.tsv` | 若者言葉（バズ・推し・神・マジ・エモ など 約70語） |
-| `data/sns.tsv` | SNS で型になった書き方と語（約60） |
-| `data/phrases.tsv` | 会話の決まり文句（あいさつ・あいづち・感情の一言 など 約170） |
-| `data/register.tsv` | 口語と文語の言い換え（約20） |
-| `data/honorifics.tsv` | 敬語（一般・丁寧・僧侶・王族。約10） |
+| `data/words.tsv` | 第一版の辞書。若者の言い方 30語（[選び方と一覧](docs/第一版の30語.md)） |
+| `data/register.tsv` | check が使う表：口語と文語の言い換え（21） |
+| `data/honorifics.tsv` | check が使う表：敬語（一般・丁寧・僧侶・王族。13） |
 | `data/patterns.jsonl` | 文の型（日本語の文の形と、クメール語の組み方。83） |
-| `tools/kh.py` | 道具（card・lookup・check・selftest） |
+| `tools/kh.py` | スクリプト（card・lookup・check・selftest） |
 | `.claude/skills/khmer-translate/SKILL.md` | 訳す手順（Claude Code のスキル） |
 | `AGENTS.md` | 訳す手順（ほかの AI 向け） |
 | `examples/` | 試し用の文 |
-| `tests/` | 道具の出力を固定して確かめるための文（`python3 tools/kh.py selftest`） |
+| `tests/` | スクリプトの出力を固定して確かめるための文（`python3 tools/kh.py selftest`） |
 
-表の言い方は、AI（Claude）が候補を出して選び、クメール語の Web の文章で使われているかを数えて確かめたものです。数えるのに使った文章は、このリポジトリには入っていません。
+### 第一版の 30語
+
+持っている語の中で、いちばん裏付けの強い語だけを入れました。YouTube のコメントで書いた人の数を数え、Facebook のコメントでも 3人以上が書いている語（2つのサイトで裏付けがある語）だけを残し、Facebook で書いた人が多い順に 30語を取っています。数えるのに使ったコメントの文章は、このリポジトリには入っていません。
 
 ## できないこと
 
-- 表に無い語は、訳す AI の知識に任せます
+- 辞書に無い語（ほとんどの語）は、訳す AI の知識に任せます
 - 記事・ニュースの文、ナレーションの場面には、まだ対応していません
 - クメール語は語の間に空白を置かないので、check は語の切れ目を完全には見分けられません。迷う所は「注意」（--ok で通せる行）にとどめています
 
@@ -85,4 +83,4 @@ AI のモデルには手を入れません。追加の学習も、翻訳の API 
 
 A small Japanese → Khmer dictionary and workflow for local AI agents (Claude Code, Codex, etc.). No translation API and no network: the agent reads `SKILL.md` / `AGENTS.md`, looks up the tables with `tools/kh.py lookup`, writes the translation itself, and verifies it with `tools/kh.py check`. Python 3 standard library only.
 
-This is an experimental first release (0.1.4). The translations are being reviewed with the help of Cambodian students; please have important text checked by a Khmer speaker.
+This is a first edition (0.2.0) published for design and experiment. Its dictionary contains only 30 youth/SNS expressions, each attested by multiple writers on two sites (YouTube and Facebook comments). The translations are being reviewed with the help of Cambodian students; please have important text checked by a Khmer speaker.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """data/ を作り直すスクリプト（作る人だけが使う。読み手は使わなくてよい）。
 GridJapan の非公開の大きな辞書から、公開する表の行と列だけを写す（元の辞書は読むだけ）。
-根拠の列（サイト名・出典の数・用例の引用）と、作業のメモ（ファイル名・日付・数え方）は落とす。
+語の表は、第一版の30語だけ（元の辞書が選んだ一覧）。作業のメモ（ファイル名・日付・数え方）と用例の引用は落とす。
 usage: python3 tools/build_data.py <元の辞書のフォルダ> <このリポジトリのフォルダ>
 写したあと、python3 tools/kh.py selftest を流し、出力の違いを確かめてから --update する。
 """
@@ -79,17 +79,21 @@ def write(name: str, head: list[str], data: list[list[str]]):
     print(name, len(data))
 
 
-# 1. 若者言葉（未確認の節より前）。列: クメール語・語・読み・分類・英語・根拠・型・説明・ほかの言い方
-youth = [[c[0], c[1], c[2], c[4], note(c[7]), alt(c[8])] for c in rows(SRC / '若者言葉.md', 9, stop='## 未確認')]
-write('youth.tsv', ['km', 'ja', 'yomi', 'en', 'note', 'alt'], youth)
-
-# 2. SNS口語体（## 表 の節だけ）。列: クメール語・標準の形・日本語・段階・英語・割合・投稿者・種類・注意
-sns = [[c[0], c[1], c[2], c[3], c[4], c[7], note(c[8])] for c in rows(SRC / 'SNS口語体.md', 9, start='## 表')]
-write('sns.tsv', ['km', 'std', 'ja', 'level', 'en', 'kind', 'note'], sns)
-
-# 3. 会話の決まり文句（未確認の節より前）。列: クメール語・言い方・読み・分類・英語・根拠・訳し方・場面と注意・ほかの言い方
-phr = [[c[0], c[1], c[2], c[3], c[4], note(c[7]), alt(c[8])] for c in rows(SRC / '会話の決まり文句.md', 9, stop='## 未確認')]
-write('phrases.tsv', ['km', 'ja', 'yomi', 'class', 'en', 'note', 'alt'], phr)
+# 1. 第一版の語（30語）。元の辞書の「一覧_第一版の若者言葉30語.md」の表の順と数（YouTube の投稿者・Facebook の書き手）を使い、
+#    語の中身（標準の形・日本語・段階・英語・種類・注意）は SNS口語体の表から取る
+LIST = Path(sys.argv[1]) / 'docs' / '一覧_第一版の若者言葉30語.md'
+picked = {}
+for c in rows(LIST, 9, start='## 30語'):
+    if c[0].isdigit():
+        picked[c[1]] = (int(c[0]), c[5], c[6], c[7])   # 順・SNS での割合・YouTube・Facebook
+snsrows = {c[0]: c for c in rows(SRC / 'SNS口語体.md', 9, start='## 表')}
+missing = [k for k in picked if k not in snsrows]
+assert not missing and len(picked) == 30, (missing, len(picked))
+words = []
+for km, (rank, share, yt, fb) in sorted(picked.items(), key=lambda kv: kv[1][0]):
+    c = snsrows[km]
+    words.append([str(rank), c[0], c[1], c[2], c[3], c[4], c[7], share, yt, fb, note(c[8])])
+write('words.tsv', ['rank', 'km', 'std', 'ja', 'level', 'en', 'kind', 'share', 'youtube', 'facebook', 'note'], words)
 
 # 4. 口語と文語の言い換え表。列: 意味・文語・口語・根拠
 reg = [[c[0], c[1], c[2]] for c in rows(SRC / '口語と文語の言い換え表.md', 4)]

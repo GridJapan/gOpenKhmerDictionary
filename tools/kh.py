@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""gOpenKhmerDictionary: 日本語 → クメール語（会話・若者言葉・SNS）を、手元の AI に訳させるための小さな道具。
+"""gOpenKhmerDictionary: 日本語 → クメール語（会話・若者言葉・SNS）を、手元の AI に訳させるための小さなスクリプト。
 
-訳すのは、この道具を呼ぶ AI 自身です。道具は訳しません。翻訳の API もネットも使いません（Python の標準ライブラリだけ）。
+訳すのは、このスクリプトを呼ぶ AI 自身です。スクリプトは訳しません。翻訳の API もネットも使いません（Python の標準ライブラリだけ）。
 
   python3 tools/kh.py card                                   ← 訳す手順（AI はまずこれを読む）
   python3 tools/kh.py lookup --scene youth --respect くだけた --ja "この曲マジで神すぎる"
@@ -10,7 +10,7 @@
   python3 tools/kh.py check  --file 訳.jsonl --src examples/文.jsonl
   python3 tools/kh.py selftest                               ← 固定した出力と同じかを確かめる
 
-lookup は、原文に当たった表の行と、場面・敬意の決まり、文の型を出します。
+lookup は、原文に当たった辞書の語（30語）と、場面・敬意の決まり、文の型を出します。
 check は、書いたクメール語の「確実な誤り」（口調・敬意・原文に無い人称・SNS の綴り など）を止めます。点数は出しません。
 """
 from __future__ import annotations
@@ -59,7 +59,7 @@ def has_word(w: str, km: str) -> bool:
 
 def to_sns(s: str) -> str:
     """標準の綴りを、SNS口語体の「必ずこの形」（核）の綴りに直す（គួរឱ្យស្រឡាញ់ → គួរអោយស្រលាញ់）。"""
-    for r in sorted(table('sns.tsv'), key=lambda r: -len(r['std'])):
+    for r in sorted(table('words.tsv'), key=lambda r: -len(r['std'])):
         if r['level'] == '核' and r['std'] != '—' and len(r['std']) >= 2:
             s = s.replace(r['std'], r['km'])
     return s
@@ -94,11 +94,11 @@ def print_rules(scene: str, respect: str) -> None:
         print('- 人称を足さない: 原文が「私・俺・あなた・私たち」を言っていなければ、訳にも入れない。相手に聞く文の「あなた」だけは足してよい')
     print('- 意味を変えない・語を足さない。普通の言葉は音写せず意味で訳す。過去のことなら បាន などを入れる')
     if scene == 'youth':
-        rows = [r for r in table('sns.tsv') if r['kind'] == '声' and (r['level'] in ('核', 'よく使う') or (r['level'] == '選べる' and respect == 'くだけた'))]
+        rows = [r for r in table('words.tsv') if r['kind'] == '声' and (r['level'] in ('核', 'よく使う') or (r['level'] == '選べる' and respect == 'くだけた'))]
         print('- 若者の話し言葉の形（意味が合うときだけ使う）: ' + '・'.join(fmt_sns(r) for r in rows))
         print('- 誤りになること: SNS の綴り（ញុម・ពិរោះ・ស្រលាញ់・អោយ など、字だけを変えた形）。SNS のコメントとして見せる文なら --scene sns')
     if scene == 'sns':
-        rows = table('sns.tsv')
+        rows = table('words.tsv')
         for level, head in (('核', '必ずこの形'), ('よく使う', 'この形でよい'), ('選べる', 'くだけた相手だけ' if respect == 'くだけた' else None)):
             if head:
                 print(f'- {head}: ' + '・'.join(fmt_sns(r) for r in rows if r['level'] == level))
@@ -120,27 +120,34 @@ def fmt_sns(r: dict) -> str:
 _KANJI = r'[一-鿿]'
 
 
-def youth_hits(ja: str) -> list[dict]:
-    """若者言葉の表の語（活用の前の形で当てる。1字の語は、前後が漢字なら当てない: 神様・草原）。"""
-    out = []
-    for r in table('youth.tsv'):
-        pat = re.escape(r['ja'])
-        if len(r['ja']) == 1:
-            pat = f'(?<!{_KANJI}){pat}(?!{_KANJI})'
-        if re.search(pat, ja) and not any(o['km'] == r['km'] for o in out):
-            out.append(r)
-    return out
+def _terms(ja_cell: str) -> list[str]:
+    """表の「日本語」の欄を、当てる語に分ける（〜で始まる文法の言い方と、括弧の中の説明は当てない）。"""
+    cell = re.sub(r'(?<=[・])[^・（]（[^）]*）', '', ja_cell)   # 何（人・個）のように、1字に限定の説明が付いた語は当てない
+    cell = re.sub(r'（[^）]*）', '', cell)
+    return [t.strip() for t in cell.split('・') if t.strip() and not t.strip().startswith('〜')]
 
 
-def phrase_hits(ja: str) -> list[dict]:
-    """会話の決まり文句（3字以上の言い方が原文に出たとき。短い語「見て」「はい」は当てない）。"""
-    out = []
-    for r in table('phrases.tsv'):
-        key = r['ja'].replace('〜', '').strip('？?！!')
-        if len(key) >= 3 and re.search(re.escape(key) + r'(?![をがの])', ja) and not any(key in o['ja'] for o in out):  # 「いいねを押す」の いいね は名詞（ボタン）なので当てない
-            out = [o for o in out if o['ja'].replace('〜', '') not in key]  # 長いほうを残す
-            out.append(r)
-    return out
+def _hit(term: str, ja: str) -> bool:
+    stem = re.sub(r'(する|える|[るいくうすつぬむぶぐ])$', '', term) if re.search(_KANJI, term) else term
+    if not stem:
+        return False
+    if len(stem) == 1:   # 漢字1字（私・何・声・愛）は、前後が漢字のときは別の語（可愛い・声優）
+        return re.search(f'(?<!{_KANJI}){re.escape(stem)}(?!{_KANJI})', ja) is not None
+    if re.fullmatch(r'[ぁ-ん]+', stem) and len(stem) < 3:   # ひらがな2字（そう・どう・なぜ）は、ほかの語の一部に当たりやすい
+        return re.search(f'(?<![ぁ-ん]){re.escape(stem)}(?![ぁ-ん])', ja) is not None
+    return stem in ja
+
+
+def word_hits(ja: str) -> list[dict]:
+    """第一版の30語のうち、日本語の意味が原文に出た語。"""
+    return [r for r in table('words.tsv') if any(_hit(t, ja) for t in _terms(r['ja']))]
+
+
+def word_form(r: dict, scene: str, respect: str) -> str:
+    """その場面・敬意で書く形。SNS の綴り（字だけを変えた形）は sns の場面だけ、「選べる」の形は くだけた 相手だけで使う。"""
+    if r['std'] != '—' and ((scene != 'sns' and r['kind'] in ('楽', '古')) or (r['level'] == '選べる' and respect != 'くだけた')):
+        return r['std']
+    return r['km']
 
 
 def register_hits(ja: str) -> list[dict]:
@@ -189,22 +196,15 @@ def lookup_one(it: dict, many: bool = False, brief: bool = False) -> None:
     if re.search(r'(た|んだ|いだ|だった|ました|でした)[。！？!?」ー〜…ｗw]*$|た[、，]', ja):
         print('- 原文は過去のこと: បាន（〜した）・ធ្លាប់（〜したことがある）などを入れる。ហើយ は「もう」なので、原文に「もう」が無ければ足さない（表の言い方に入っている ហើយ（ស្លាប់ហើយ・ចប់ហើយ など）は、そのまま使う）')
     found = False
-    if scene in ('youth', 'sns'):
-        hits = youth_hits(ja)
-        if hits:
-            found = True
-            print('若者言葉の訳し方（この言い方を先に使う）:')
-            for h in hits:
-                alt = f"　ほかに {h['alt']}" if h['alt'] else ''
-                sns_form = f"（SNS の綴りでは {to_sns(h['km'])}）" if scene == 'sns' and to_sns(h['km']) != h['km'] else ''
-                print(f"- {h['ja']}: {h['km']}{sns_form}（{h['en'].split('(')[0].strip()}）{alt}　※{h['note']}"[:280])
-    ph = phrase_hits(ja)
-    if ph:
+    hits = word_hits(ja)
+    if hits:
         found = True
-        print('会話の決まり文句（この言い方を先に使う）:')
-        for r in ph[:5]:
-            alt = f"　ほかに {r['alt']}" if r['alt'] else ''
-            print(f"- {r['ja']}: {r['km']}{alt}　※{r['note']}"[:240])
+        print('辞書の語（2つのサイトで裏付けのある30語から。意味が合うときに使う）:')
+        for h in hits:
+            form = word_form(h, scene, respect)
+            other = (f"（SNS の綴りは {h['km']}。sns の場面だけ）" if h['kind'] in ('楽', '古') and scene != 'sns' else f"（くだけた相手には {h['km']}）") if form != h['km'] else (f"（標準の形は {h['std']}）" if h['std'] != '—' else '')
+            note = f"　※{h['note']}" if h['note'] else ''
+            print(f"- {h['ja']}: {form}{other}（{h['en']}）{note}"[:240])
     rg = register_hits(ja)
     if rg:
         found = True
@@ -245,6 +245,9 @@ PERSON_JA = {'私': ('私', 'わたし', '僕', 'ぼく', '俺', 'おれ', 'オ�
              'あなた': ('あなた', '君', 'きみ', 'お前', 'おまえ', 'あんた', '先生', 'お客様', 'みなさん', '皆さん', 'さん', '様', 'ちゃん', 'くん',
                      'ください', 'くださ', 'いただ', 'ませ', 'どうぞ', 'でしょうか', 'ましょうか', 'お待たせ', 'ませんか'),
              '彼・彼女': ('彼', '彼女', 'あの人', 'この人', 'その人', 'あいつ', 'こいつ', 'さん', '様', 'ちゃん', 'くん')}
+# អ្នក＋語 で「〜する人」になる名詞（អ្នកចម្រៀង 歌手・អ្នកគាំទ្រ 応援する人 など）。この អ្នក は「あなた」ではない（2026-12-02 の試し）
+PERSON_NOUNS = ('ចម្រៀង', 'ចំរៀង', 'គាំទ្រ', 'គ្រូ', 'លក់', 'ទិញ', 'មើល', 'ស្តាប់', 'ស្ដាប់', 'ណា', 'ដទៃ', 'និយម', 'លេង', 'បើក', 'ជំនាញ', 'កាសែត',
+                'នយោបាយ', 'ភូមិ', 'ជិតខាង', 'ស្រី', 'ម្តាយ', 'ម្ដាយ', 'ចូលរួម', 'ប្រើ', 'តាមដាន', 'ដំណើរ', 'ទេសចរ', 'សិល្បៈ', 'និពន្ធ', 'ថត', 'រាំ', 'ទាំង')
 PAST_KM = ('បាន', 'ហើយ', 'រួច', 'ធ្លាប់', 'កាលពី', 'ពីមុន', 'ម្សិលមិញ', 'កាលនោះ', 'ពេលនោះ')
 LATIN_OK = {'ok', 'km', 'kg', 'cm', 'tv', 'ai', 'dj', 'mv', 'vs', 'sns', 'pc', 'cd', 'usb', 'wifi', 'vip', 'atm', 'gps', 'id'}
 SNS_TYPING = (('េី', 'ើ'), ('េា', 'ោ'), ('ុី', '៊ី'), ('ំុ', 'ុំ'), ('ក៍', 'ក៏'), ('ក៌', 'ក៏'))
@@ -270,8 +273,8 @@ def persons(km: str) -> list[tuple[str, str]]:
             before, after = rest[:m.start()], rest[m.end():]
             if w in ('ឯង',) and before.endswith(NOT_PERSON_BEFORE):
                 continue
-            if w == 'អ្នក' and (after.lstrip().startswith('ដែល') or before.rstrip().endswith('មាន')):
-                continue  # អ្នកដែល…（〜する人）・មានអ្នក…（〜する人がいる）
+            if w == 'អ្នក' and (after.lstrip().startswith('ដែល') or before.rstrip().endswith('មាន') or after.startswith(PERSON_NOUNS)):
+                continue  # អ្នកដែល…（〜する人）・មានអ្នក…（〜する人がいる）・អ្នកចម្រៀង（歌手）のような「〜する人」の名詞
             if re.match(r'[ា-៑្]', after):
                 continue  # 別の語の一部
             out.append((w, PERSON_KM[w]))
@@ -340,17 +343,6 @@ def issues(it: dict) -> tuple[list[str], list[str]]:
         fix.append(f"原文の数 {'・'.join(lost)} が訳に無い。数を書き替えていないか見る（クメール数字 ០〜៩ でも、算用数字でもよい）")
     if re.search(r'(?<![！!])[？?]', ja) and not re.search(r'[?？]|ទេ|អត់|ឬ|ណា|អី|អ្វី|ម៉េច|មិច|ប៉ុន្មាន|តើ|នៅ$|ហ្អេស|មែនទេ', km):
         fix.append('原文は問い（？）なのに、訳が問いの形になっていない（文末の ? ・ទេ・អត់・ឬ…នៅ・疑問の語が無い）')
-    # 表の言い方
-    f = flat(km)
-    if scene in ('youth', 'sns'):
-        for h in youth_hits(ja):
-            alts = [flat(h['km'])] + [flat(re.sub(r'（[^）]*）', '', a)) for a in h['alt'].split('・') if a]
-            if scene == 'sns':
-                alts += [flat(to_sns(a)) for a in alts]  # SNS では表の言い方を SNS の綴りで書いてよい（2026-12-02 の試し）
-            stems = {w.rstrip('s') for w in re.findall(r'[a-z]{4,}', h['en'].split('(')[0].lower())}
-            alts += [flat(r['km']) for r in table('sns.tsv') if r['level'] == '語' and stems & {w.rstrip('s') for w in re.findall(r'[a-z]{4,}', r['en'].lower())}]  # コメ欄 → SNS の語 ខមិន も同じ意味
-            if not any(a and a in f for a in alts):
-                fix.append(f"若者言葉の表の「{h['ja']}」の言い方 {h['km']} を使っていない（{h['note'][:60]}）。文に合わないときだけ、意味が同じ別の言い方にする")
     # 訳し残しの英字（若者・SNS は英語を混ぜる言い方があるので見ない）
     if scene == 'drama':
         words = [w for w in re.findall(r"[A-Za-z][A-Za-z'\-]+", km) if w.lower() not in ja.lower() and w.lower() not in LATIN_OK]
@@ -358,14 +350,14 @@ def issues(it: dict) -> tuple[list[str], list[str]]:
             fix.append(f"英字の語 {'・'.join(dict.fromkeys(words))} が訳に入っている（原文に無い）。訳し残しならクメール語にする")
     # 場面 youth: SNS の綴りを使わない
     if scene == 'youth':
-        for r in table('sns.tsv'):
+        for r in table('words.tsv'):
             if r['kind'] in ('楽', '古') and r['std'] != '—' and r['km'] != 'នឹង' and has_word(r['km'], km):
                 fix.append(f"{r['km']} は SNS の綴り。youth（声にする文・字幕）では {r['std']} と書く")
     # 場面 sns
     if scene == 'sns':
         if respect == '丁寧':
             must.append('SNS口語体は、丁寧な相手（目上・先生・客）には使わない。--scene drama で訳す')
-        for r in table('sns.tsv'):
+        for r in table('words.tsv'):
             if r['level'] == '核' and r['std'] != '—' and sns_std_in(r['std'], km):
                 fix.append(f"{r['std']} は標準の形。SNS口語体では {r['km']} と書く")
             if r['level'] == '選べる' and respect != 'くだけた' and r['std'] != '—' and has_word(r['km'], km):
@@ -411,8 +403,8 @@ def load(path: str) -> list[dict]:
     return rows
 
 
-CARD = """【訳す手順カード】日本語 → クメール語（gOpenKhmerDictionary 版 {v}・実験の第1版）
-これは、あなた（AI）が自分で訳すための手順です。翻訳の API・ネットは使いません。道具は辞書を引くことと、確かめることだけをします。
+CARD = """【訳す手順カード】日本語 → クメール語（gOpenKhmerDictionary 版 {v}・第一版）
+これは、あなた（AI）が自分で訳すための手順です。翻訳の API・ネットは使いません。スクリプトは辞書を引くことと、確かめることだけをします。
 1. 場面 --scene: drama＝会話・台詞／youth＝若者の言い方（綴りは標準。声にする文・字幕）／sns＝SNS のコメント・チャットとして見せる文。
    敬意 --respect: くだけた＝友だち・家族／普通＝初対面・視聴者／丁寧＝目上・客。分からなければ、頼んだ人に聞く。
 2. lookup: python3 tools/kh.py lookup --scene youth --respect くだけた --ja "原文"（日本語のまま引く。英語に訳さない）
@@ -423,7 +415,7 @@ CARD = """【訳す手順カード】日本語 → クメール語（gOpenKhmerD
    2回直しても【直す】が消えなければ、最後の訳に「未確認」と付けて先へ進み、終わりにまとめて伝える。
 5. 2文以上は --file でまとめる。lookup --file 文.jsonl（1行1文 {{"id","scene","respect","ja"}}）。
    check --file 訳.jsonl --src 文.jsonl（訳.jsonl は1行1文 {{"id","km"}}。通すなら "ok":"理由" も）。
-6. この辞書は小さい（若者言葉 約70語・SNS の書き方 約60・会話の決まり文句 約170・文の型 83）。表に無い語は、あなたの知識で訳す。
+6. この辞書は小さい（第一版は、2つのサイトで裏付けのある若者の言い方 30語と、文の型 83）。表に無い語は、あなたの知識で訳す。
    訳の良し悪しは、カンボジアの学生さんたちに確かめてもらっている途中です。大事な文は、クメール語の分かる人に見てもらってください。
 """
 
