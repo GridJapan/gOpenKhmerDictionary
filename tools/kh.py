@@ -154,16 +154,25 @@ def register_hits(ja: str) -> list[dict]:
     return out
 
 
+# 日本語の敬語の言い方 → 敬語の表の意味（表の見出しはふつうの言い方なので、敬語の原文に当たらなかった。2026-12-02 の試し）
+# 謙譲語（申す・いただく）は自分の動作なので入れない（表の丁寧の語 មានប្រសាសន៍・ពិសា は相手の動作に使う）
+JA_HONORIFIC = {'召し上が': '食べる', 'お休みにな': '寝る', 'いらっしゃ': '来る', 'おいでにな': '来る', 'お越し': '来る',
+                'お見えにな': '来る', 'おっしゃ': '言う', '亡くな': '死ぬ', 'お掛け': '座る・いる', 'お座り': '座る・いる',
+                'お召し': '食べる', 'さしあげ': '与える・差し上げる', '差し上げ': '与える・差し上げる', 'お宅': '家・住まい'}
+
+
 def honorific_hits(ja: str) -> list[dict]:
-    out = []
+    out = [r for r in table('honorifics.tsv') if any(k in ja and v == r['meaning'] for k, v in JA_HONORIFIC.items())]
     for r in table('honorifics.tsv'):
+        if r in out:
+            continue
         for m in re.split(r'[・（）]', r['meaning']):
             m = m.strip()
             stem = m[:1] if re.match(_KANJI, m) else m
             if m and len(stem) >= 1 and re.search(re.escape(stem) + ('' if stem == m else r'[^一-鿿]'), ja):
                 out.append(r)
                 break
-    return out
+    return [r for r in out if r['general'] != r['polite']]
 
 
 def pattern_hits(ja: str) -> list[dict]:
@@ -295,6 +304,10 @@ def issues(it: dict) -> tuple[list[str], list[str]]:
     if respect == '丁寧' and not ends_polite and not any(has_word(w, km) for w in POLITE) and not any(r['polite'] in km and r['polite'] != r['general'] for r in table('honorifics.tsv')):
         # លោក・លោកស្រី・លោកគ្រូ は呼び方で、それだけでは丁寧な文にならない（2026-12-02 の試し: 先生への質問が ទេ で終わって通っていた）
         fix.append('丁寧の目印が無い。文末に បាទ（男性）・ចាស（女性）を付ける。頼むときは សូム、動詞は敬語にする（相手を លោក と呼ぶだけでは足りない）')
+    if respect == '丁寧':
+        for r in honorific_hits(ja):
+            if r['polite'] not in km and r['general'] in km and r['meaning'] not in ('私（話し手）', 'はい（返事）'):
+                fix.append(f"「{r['meaning']}」がふつうの語 {r['general']} のまま。丁寧な相手には {r['polite']} を使う（相手が僧侶なら {r['monk']}）")
     if respect == 'くだけた' and scene != 'sns' and 'សូម' in km:
         fix.append('សូម が入っている。くだけた相手への頼みは、សូម を付けずに言うか、〜ផង・ជួយ〜 にする（ごめんは សុំទោស）')
     # 原文に無い人称

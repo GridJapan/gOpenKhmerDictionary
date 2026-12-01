@@ -4,7 +4,7 @@
 
 翻訳の API もネットも使いません。手元の AI（Claude Code や Codex など）が、このリポジトリの手順を読み、辞書を引き、自分で訳し、道具で確かめます。
 
-> 実験の第1版（0.1.2）です。設計と実験のために公開しています。訳の良し悪しは、カンボジアの学生さんたちに協力してもらい、確かめている途中です。大事な文は、クメール語の分かる人に見てもらってください。
+> 実験の第1版（0.1.3）です。設計と実験のために公開しています。訳の良し悪しは、カンボジアの学生さんたちに協力してもらい、確かめている途中です。大事な文は、クメール語の分かる人に見てもらってください。
 
 ## 試し方
 
@@ -85,4 +85,4 @@ AI のモデルには手を入れません。追加の学習も、翻訳の API 
 
 A small Japanese → Khmer dictionary and workflow for local AI agents (Claude Code, Codex, etc.). No translation API and no network: the agent reads `SKILL.md` / `AGENTS.md`, looks up the tables with `tools/kh.py lookup`, writes the translation itself, and verifies it with `tools/kh.py check`. Python 3 standard library only.
 
-This is an experimental first release (0.1.2). The translations are being reviewed with the help of Cambodian students; please have important text checked by a Khmer speaker.
+This is an experimental first release (0.1.3). The translations are being reviewed with the help of Cambodian students; please have important text checked by a Khmer speaker.
