@@ -57,6 +57,21 @@ def has_word(w: str, km: str) -> bool:
     return re.search(r'(?<![ក-ឳ្])' + re.escape(w) + r'(?![ា-៑្])', km) is not None
 
 
+def to_sns(s: str) -> str:
+    """標準の綴りを、SNS口語体の「必ずこの形」（核）の綴りに直す（គួរឱ្យស្រឡាញ់ → គួរអោយស្រលាញ់）。"""
+    for r in sorted(table('sns.tsv'), key=lambda r: -len(r['std'])):
+        if r['level'] == '核' and r['std'] != '—' and len(r['std']) >= 2:
+            s = s.replace(r['std'], r['km'])
+    return s
+
+
+def sns_std_in(std: str, km: str) -> bool:
+    """SNS の核の語の標準の形が、訳に入っているか。3字以上の形は語の中でも当てる（គួរឱ្យស្រឡាញ់ の ឱ្យ・ស្រឡាញ់）。"""
+    if std == 'ញ៉ាំ':
+        return re.search(r'ញ៉ាំ(?!ង)', km) is not None  # ញ៉ាំង（〜させる）は別の語
+    return std in km if len(std) >= 3 else has_word(std, km)
+
+
 def flat(s: str) -> str:
     return re.sub(r'[\s«»!?！？។]', '', s)
 
@@ -67,7 +82,7 @@ LABEL = {'drama': '口語体（会話・台詞）', 'youth': '若者の言い方
 RESPECT_RULE = {
     'くだけた': '友だち・年下・家族に話す。ឯង（きみ）・អញ（おれ）は、原文にその人称があるときだけ。សូម は付けない。文末に ណា・ហ្នឹង など',
     '普通': '初対面・視聴者に話す。人称は ខ្ញុំ（私）・អ្នក（あなた）・ពួកអ្នក（みなさん）。ឯង・អញ・ហែង は使わない',
-    '丁寧': '目上・先生・客に話す。ខ្ញុំបាទ（男性）・នាងខ្ញុំ（女性）・លោក・លោកស្រី。文末に បាទ／ចាស、頼むときは សូម。動詞は敬語（下の表）。ឯង・អញ は使わない',
+    '丁寧': '目上・先生・客に話す。ខ្ញុំបាទ（男性）・នាងខ្ញុំ（女性）・លោក・លោកស្រី。文末に បាទ（話し手が男性）／ចាស（女性）、頼むときは សូម。話し手の性別が分からなければ頼んだ人に聞き、聞けないときはどちらにしたかを伝える。動詞は敬語（下の表）。ឯង・អញ は使わない',
 }
 
 
@@ -162,7 +177,7 @@ def lookup_one(it: dict, many: bool = False) -> None:
     if not many:
         print_rules(scene, respect)
     if re.search(r'(た|んだ|いだ|だった|ました|でした)[。！？!?」ー〜…ｗw]*$|た[、，]', ja):
-        print('- 原文は過去のこと: បាន（〜した）・ធ្លាប់（〜したことがある）などを入れる。ហើយ は「もう」なので、原文に「もう」が無ければ使わない')
+        print('- 原文は過去のこと: បាន（〜した）・ធ្លាប់（〜したことがある）などを入れる。ហើយ は「もう」なので、原文に「もう」が無ければ足さない（表の言い方に入っている ហើយ（ស្លាប់ហើយ・ចប់ហើយ など）は、そのまま使う）')
     found = False
     if scene in ('youth', 'sns'):
         hits = youth_hits(ja)
@@ -171,7 +186,8 @@ def lookup_one(it: dict, many: bool = False) -> None:
             print('若者言葉の訳し方（この言い方を先に使う）:')
             for h in hits:
                 alt = f"　ほかに {h['alt']}" if h['alt'] else ''
-                print(f"- {h['ja']}: {h['km']}（{h['en'].split('(')[0].strip()}）{alt}　※{h['note']}"[:260])
+                sns_form = f"（SNS の綴りでは {to_sns(h['km'])}）" if scene == 'sns' and to_sns(h['km']) != h['km'] else ''
+                print(f"- {h['ja']}: {h['km']}{sns_form}（{h['en'].split('(')[0].strip()}）{alt}　※{h['note']}"[:280])
     ph = phrase_hits(ja)
     if ph:
         found = True
@@ -302,6 +318,8 @@ def issues(it: dict) -> tuple[list[str], list[str]]:
     if scene in ('youth', 'sns'):
         for h in youth_hits(ja):
             alts = [flat(h['km'])] + [flat(re.sub(r'（[^）]*）', '', a)) for a in h['alt'].split('・') if a]
+            if scene == 'sns':
+                alts += [flat(to_sns(a)) for a in alts]  # SNS では表の言い方を SNS の綴りで書いてよい（2026-12-02 の試し）
             stems = {w.rstrip('s') for w in re.findall(r'[a-z]{4,}', h['en'].split('(')[0].lower())}
             alts += [flat(r['km']) for r in table('sns.tsv') if r['level'] == '語' and stems & {w.rstrip('s') for w in re.findall(r'[a-z]{4,}', r['en'].lower())}]  # コメ欄 → SNS の語 ខមិន も同じ意味
             if not any(a and a in f for a in alts):
@@ -321,7 +339,7 @@ def issues(it: dict) -> tuple[list[str], list[str]]:
         if respect == '丁寧':
             must.append('SNS口語体は、丁寧な相手（目上・先生・客）には使わない。--scene drama で訳す')
         for r in table('sns.tsv'):
-            if r['level'] == '核' and r['std'] != '—' and has_word(r['std'], km):
+            if r['level'] == '核' and r['std'] != '—' and sns_std_in(r['std'], km):
                 fix.append(f"{r['std']} は標準の形。SNS口語体では {r['km']} と書く")
             if r['level'] == '選べる' and respect != 'くだけた' and r['std'] != '—' and has_word(r['km'], km):
                 must.append(f"{r['km']} は、くだけた相手にだけ使う形。敬意「{respect}」では {r['std']} と書く")
