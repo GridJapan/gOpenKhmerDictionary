@@ -144,6 +144,7 @@ def phrase_hits(ja: str) -> list[dict]:
 
 
 def register_hits(ja: str) -> list[dict]:
+    ja = re.sub(r'どうぞ|どうも|何とか|なんとか', '', ja)  # どうぞ の どう は「どのように」ではない
     out = []
     for r in table('register.tsv'):
         for m in re.split(r'[・（）()]', r['meaning'].replace('〜', '')):
@@ -181,9 +182,9 @@ def pattern_hits(ja: str) -> list[dict]:
     return [r for r in hits if r['id'] not in hidden][:6]
 
 
-def lookup_one(it: dict, many: bool = False) -> None:
+def lookup_one(it: dict, many: bool = False, brief: bool = False) -> None:
     ja, scene, respect = it['ja'], it['scene'], it['respect']
-    if not many:
+    if not many and not brief:
         print_rules(scene, respect)
     if re.search(r'(た|んだ|いだ|だった|ました|でした)[。！？!?」ー〜…ｗw]*$|た[、，]', ja):
         print('- 原文は過去のこと: បាន（〜した）・ធ្លាប់（〜したことがある）などを入れる。ហើយ は「もう」なので、原文に「もう」が無ければ足さない（表の言い方に入っている ហើយ（ស្លាប់ហើយ・ចប់ហើយ など）は、そのまま使う）')
@@ -212,11 +213,12 @@ def lookup_one(it: dict, many: bool = False) -> None:
             print(f"- {r['meaning']}: 使う → {r['spoken']}　／　使わない → {r['written']}")
     if respect == '丁寧':
         hn = honorific_hits(ja)
+        monk = re.search(r'坊さん|僧|住職|和尚|お坊|師匠様', ja) or it.get('to') == '僧侶'
         if hn:
             found = True
-            print('敬語（丁寧な相手には、右の語を使う）:')
+            print('敬語（丁寧な相手には、右の語を使う）:' if not monk else '敬語（相手は僧侶。僧侶の列の語を使う）:')
             for r in hn:
-                print(f"- {r['meaning']}: {r['general']} → {r['polite']}")
+                print(f"- {r['meaning']}: {r['general']} → {r['monk'] if monk else r['polite']}" + ('' if monk else f"（相手が僧侶なら {r['monk']}）"))
     pt = pattern_hits(ja)
     if pt:
         found = True
@@ -306,7 +308,7 @@ def issues(it: dict) -> tuple[list[str], list[str]]:
         fix.append('丁寧の目印が無い。文末に បាទ（男性）・ចាស（女性）を付ける。頼むときは សូム、動詞は敬語にする（相手を លោក と呼ぶだけでは足りない）')
     if respect == '丁寧':
         for r in honorific_hits(ja):
-            if r['polite'] not in km and r['general'] in km and r['meaning'] not in ('私（話し手）', 'はい（返事）'):
+            if r['polite'] not in km and r['monk'] not in km and r['general'] in km and r['meaning'] not in ('私（話し手）', 'はい（返事）'):
                 fix.append(f"「{r['meaning']}」がふつうの語 {r['general']} のまま。丁寧な相手には {r['polite']} を使う（相手が僧侶なら {r['monk']}）")
     if respect == 'くだけた' and scene != 'sns' and 'សូម' in km:
         fix.append('សូម が入っている。くだけた相手への頼みは、សូម を付けずに言うか、〜ផង・ជួយ〜 にする（ごめんは សុំទោស）')
@@ -326,6 +328,18 @@ def issues(it: dict) -> tuple[list[str], list[str]]:
     if re.search(r'(た|んだ|いだ|だった|ました|でした)[。！？!?」ー〜…ｗw]*$|た[、，]', ja) and not any(m in km for m in PAST_KM) \
             and not re.search(r'(しかった|たかった|ない|かった)[。！？!?ｗw]*$', ja):
         fix.append(f"原文は過去のことなのに、過去の目印（{'・'.join(PAST_KM[:5])} など）が無い。時がずれていないか見る")
+    # 否定・数・問い（意味は見ないが、形で分かる落とし。2026-12-02 の試しで、わざと誤った訳が通ったため）
+    ja_neg = re.sub(r'すみません|すいません|申し訳(ありません|ございません|ない)|(少な|危な|切な|せつな|もったいな|きたな|汚な|しょうがな|仕方な|間違いな|違いな)い|ないと|なければ|なきゃ|かもしれない|じゃない[？?]|ないかな|ない[？?]', '', ja)
+    if re.search(r'(ない|ません|なかった|ず[、。に]|ずに|無い|ないで)', ja_neg) and not re.search(r'មិន|អត់|កុំ|គ្មាន|ពុំ|ទេ|ឥត|ឈប់', km):
+        fix.append('原文は否定（〜ない・〜ません）なのに、訳に否定の語（មិន・អត់・កុំ・គ្មាន など）が無い。否定を落としていないか見る')
+    KM_DIGITS = str.maketrans('០១២៣៤៥៦៧៨៩', '0123456789')
+    nums_ja = re.findall(r'\d+', ja.translate(str.maketrans('０１２３４５６７８９', '0123456789')))
+    nums_km = re.findall(r'\d+', km.translate(KM_DIGITS))
+    lost = [n for n in dict.fromkeys(nums_ja) if n not in nums_km]
+    if lost:
+        fix.append(f"原文の数 {'・'.join(lost)} が訳に無い。数を書き替えていないか見る（クメール数字 ០〜៩ でも、算用数字でもよい）")
+    if re.search(r'(?<![！!])[？?]', ja) and not re.search(r'[?？]|ទេ|អត់|ឬ|ណា|អី|អ្វី|ម៉េច|មិច|ប៉ុន្មាន|តើ|នៅ$|ហ្អេស|មែនទេ', km):
+        fix.append('原文は問い（？）なのに、訳が問いの形になっていない（文末の ? ・ទេ・អត់・ឬ…នៅ・疑問の語が無い）')
     # 表の言い方
     f = flat(km)
     if scene in ('youth', 'sns'):
@@ -424,6 +438,8 @@ def main() -> None:
         s.add_argument('--respect', choices=RESPECTS, default='普通')
         s.add_argument('--ja')
         s.add_argument('--file')
+        if name == 'lookup':
+            s.add_argument('--brief', action='store_true', help='場面と敬意の決まりを出さない（同じ場面・敬意で2回め以降に引くとき）')
         if name == 'check':
             s.add_argument('--km')
             s.add_argument('--ok', default='')
@@ -453,7 +469,7 @@ def main() -> None:
         else:
             if not (a.scene and a.ja):
                 sys.exit('--scene と --ja が要ります')
-            lookup_one({'scene': a.scene, 'respect': a.respect, 'ja': a.ja})
+            lookup_one({'scene': a.scene, 'respect': a.respect, 'ja': a.ja}, brief=a.brief)
         return
     # check
     if a.file:
