@@ -161,7 +161,7 @@ def lookup_one(it: dict, many: bool = False) -> None:
     ja, scene, respect = it['ja'], it['scene'], it['respect']
     if not many:
         print_rules(scene, respect)
-    if re.search(r'(た|だった|ました|でした)[。！？!?」ー〜…ｗw]*$|た[、，]', ja):
+    if re.search(r'(た|んだ|いだ|だった|ました|でした)[。！？!?」ー〜…ｗw]*$|た[、，]', ja):
         print('- 原文は過去のこと: បាន（〜した）・ធ្លាប់（〜したことがある）などを入れる。ហើយ は「もう」なので、原文に「もう」が無ければ使わない')
     found = False
     if scene in ('youth', 'sns'):
@@ -275,8 +275,10 @@ def issues(it: dict) -> tuple[list[str], list[str]]:
     if respect in ('普通', '丁寧'):
         for w in dict.fromkeys(cas):
             must.append(f'{w} は友だち・年下にだけ使う。{respect}の相手には失礼になる → {CASUAL[w]}')
-    if respect == '丁寧' and not any(w in km for w in POLITE_MARKS) and not any(r['polite'] in km for r in table('honorifics.tsv')):
-        fix.append('丁寧の目印が無い。文末に បាទ（男性）・ចាស（女性）、頼むときは សូម、相手は លោក・លោកស្រី、動詞は敬語にする')
+    ends_polite = re.sub(r'[\s?!？！។]+$', '', km).endswith(('បាទ', 'ចាស'))  # 文末の បាទ・ចាស は前の語にくっつけて書く
+    if respect == '丁寧' and not ends_polite and not any(has_word(w, km) for w in POLITE) and not any(r['polite'] in km and r['polite'] != r['general'] for r in table('honorifics.tsv')):
+        # លោក・លោកស្រី・លោកគ្រូ は呼び方で、それだけでは丁寧な文にならない（2026-12-02 の試し: 先生への質問が ទេ で終わって通っていた）
+        fix.append('丁寧の目印が無い。文末に បាទ（男性）・ចាស（女性）を付ける。頼むときは សូム、動詞は敬語にする（相手を លោក と呼ぶだけでは足りない）')
     if respect == 'くだけた' and scene != 'sns' and 'សូម' in km:
         fix.append('សូម が入っている。くだけた相手への頼みは、សូម を付けずに言うか、〜ផង・ជួយ〜 にする（ごめんは សុំទោស）')
     # 原文に無い人称
@@ -292,7 +294,7 @@ def issues(it: dict) -> tuple[list[str], list[str]]:
         for p, ws in seen.items():
             fix.append(f"{'・'.join(dict.fromkeys(ws))}（{p}）が原文に無い。出来事を言う文なら、誰がしたかを足さない（足すと意味が変わる）")
     # 過去
-    if re.search(r'(た|だった|ました|でした)[。！？!?」ー〜…ｗw]*$|た[、，]', ja) and not any(m in km for m in PAST_KM) \
+    if re.search(r'(た|んだ|いだ|だった|ました|でした)[。！？!?」ー〜…ｗw]*$|た[、，]', ja) and not any(m in km for m in PAST_KM) \
             and not re.search(r'(しかった|たかった|ない|かった)[。！？!?ｗw]*$', ja):
         fix.append(f"原文は過去のことなのに、過去の目印（{'・'.join(PAST_KM[:5])} など）が無い。時がずれていないか見る")
     # 表の言い方
@@ -300,6 +302,8 @@ def issues(it: dict) -> tuple[list[str], list[str]]:
     if scene in ('youth', 'sns'):
         for h in youth_hits(ja):
             alts = [flat(h['km'])] + [flat(re.sub(r'（[^）]*）', '', a)) for a in h['alt'].split('・') if a]
+            stems = {w.rstrip('s') for w in re.findall(r'[a-z]{4,}', h['en'].split('(')[0].lower())}
+            alts += [flat(r['km']) for r in table('sns.tsv') if r['level'] == '語' and stems & {w.rstrip('s') for w in re.findall(r'[a-z]{4,}', r['en'].lower())}]  # コメ欄 → SNS の語 ខមិន も同じ意味
             if not any(a and a in f for a in alts):
                 fix.append(f"若者言葉の表の「{h['ja']}」の言い方 {h['km']} を使っていない（{h['note'][:60]}）。文に合わないときだけ、意味が同じ別の言い方にする")
     # 訳し残しの英字（若者・SNS は英語を混ぜる言い方があるので見ない）
