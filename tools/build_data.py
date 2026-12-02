@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """data/ を作り直すスクリプト（作る人だけが使う。読み手は使わなくてよい）。
 GridJapan の非公開の大きな辞書から、公開する表の行と列だけを写す（元の辞書は読むだけ）。
-語の表は、第一版の30語だけ（元の辞書が選んだ一覧）。作業のメモ（ファイル名・日付・数え方）と用例の引用は落とす。
+語の表は、第一版の30語（元の辞書が選んだ一覧）と、表の言い方の見本 11語（T1 のスライドの例に出る語）。作業のメモ（ファイル名・日付・数え方）と用例の引用は落とす。
 usage: python3 tools/build_data.py <元の辞書のフォルダ> <このリポジトリのフォルダ>
 写したあと、python3 tools/kh.py selftest を流し、出力の違いを確かめてから --update する。
 """
@@ -115,3 +115,26 @@ with (OUT / 'patterns.jsonl').open('w', encoding='utf-8') as f:
                 r['note'] = note(r['note'])
             f.write(json.dumps(r, ensure_ascii=False) + '\n'); n += 1
     print('patterns.jsonl', n)
+
+# 7. 表の言い方の見本（0.3.0。T1 のスライドの例に出る語だけ）。元の辞書の 4つの表から、決めた語の行のクメール語だけを写す。
+#    日本語の別の書き方・分類・英語・注意は、ここに書いた物（元の表の、数・出どころ・用例の引用は写さない）
+TERMS = [  # (元の表, 元の表の語, 日本語（・で別の書き方）, 分類, 英語, 注意, 音写を «» で囲むか)
+    ('動物の名前.md', 'トンボ', 'トンボ・とんぼ・蜻蛉', '生き物', 'dragonfly', '', False),
+    ('動物の名前.md', 'チョウ', 'チョウ・蝶々・蝶・ちょうちょ', '生き物', 'butterfly', '', False),
+    ('動物の名前.md', 'ゴキブリ', 'ゴキブリ・ごきぶり', '生き物', 'cockroach', '', False),
+    ('日本文化の語.md', 'お守り', 'お守り・御守り', '日本固有のもの', 'amulet, charm', '音「オマモリ」＋「身を守る物」', False),
+    ('日本文化の語.md', '神社', '神社', '日本固有のもの', 'Shinto shrine', '「日本の礼拝の場所」', False),
+    ('日本文化の語.md', '納豆', '納豆', '日本固有のもの', 'natto', '音「ナットー」＋「日本の発酵させた大豆」', False),
+    ('日本の固有名詞.md', '網走', '網走', '地名', 'Abashiri', 'ア・バ・シ・リ の順に音を写した形。«» で囲む', True),
+    ('若者言葉.md', 'ファイト', 'ファイト', '若者言葉', 'hang in there', 'がんばって（応援の一言）。「戦え」の意味にしない', False),
+    ('若者言葉.md', 'バズ', 'バズ', '若者言葉', 'go viral', 'バズる・バズった・バズって。SNS で広まって話題になること。ただの「有名」にしない', False),
+    ('若者言葉.md', '鬼かわ', '鬼かわ', '若者言葉', 'adorable', 'ものすごくかわいい。「鬼」の意味にしない', False),
+    ('若者言葉.md', 'リア充', 'リア充', '若者言葉', 'has a partner', '恋人がいて毎日が充実している人。real の意味にしない', False),
+]
+terms = []
+for tbl, word, ja, kind, en, memo, quote in TERMS:
+    hit = [c for c in rows(SRC / tbl, 2) if (c[1].split('・')[0] == word or word in c[1].split('・'))]
+    assert hit, (tbl, word)
+    km = hit[0][0]
+    terms.append([ja, f'«{km}»' if quote and '«' not in km else km, kind, en, memo])
+write('terms.tsv', ['ja', 'km', 'kind', 'en', 'note'], terms)
