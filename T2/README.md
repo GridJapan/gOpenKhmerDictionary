@@ -115,6 +115,7 @@ sequenceDiagram
 | `engine.py` | Mac の処理の本体。辞書を引く・LLM に書かせる・訳文を取り出す・答え合わせ・書き直しの依頼。使うローカル LLM の一覧（`MODELS`） |
 | `server.py` | Mac の口（127.0.0.1:8799）。Dify の流れ図が 1段ずつ呼ぶ |
 | `dify/flow_build.py` | Dify の流れ図のファイル `dify/gopen_flow.yml` を作る（手で画面から直さず、これで作り直す） |
+| `dify/env.example`・`dify/docker-compose.override.example.yaml` | Dify の `docker/.env` で変えた行（秘密でない物）と、上書きの設定の見本（手順4） |
 | `dify/setup_dify.py` | Dify に流れ図を取り込み、公開し、作業役の鍵を作る |
 | `dify/run_dify.py` | Dify の API で流れ図を 1回動かす |
 | `dify/record_video.js` | Dify の画面で流れ図が動く所を、動画に撮る |
@@ -140,7 +141,23 @@ python3 T2/local_test.py
 
 ### 手順2　ローカル LLM を動かす
 
-gLocalLLMManager の管理ウィンドウで、使うモデルを動かします。動いているかは次で見ます。
+訳を書くのは、手元の Mac で動かすオープンウェイトのモデルです。T2 の記事と AWS を通した試しでは、**Qwen3.6**（下の表）を使いました。
+
+| 項目 | 中身 |
+| --- | --- |
+| 使ったモデル | [froggeric/Qwen3.6-35B-A3B-Uncensored-Heretic-MLX-8bit](https://huggingface.co/froggeric/Qwen3.6-35B-A3B-Uncensored-Heretic-MLX-8bit)（Hugging Face） |
+| 元のモデル | [Qwen/Qwen3.6-35B-A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B)（Alibaba の Qwen チーム）。その派生の [llmfan46/Qwen3.6-35B-A3B-uncensored-heretic](https://huggingface.co/llmfan46/Qwen3.6-35B-A3B-uncensored-heretic)（断る働きを外した版）を、froggeric さんが Apple Silicon 用の MLX 形式・8bit にした物 |
+| ライセンス | Apache-2.0（元の Qwen3.6 と同じ） |
+| 作り | 全体 350億パラメータのうち、1語ごとに約 30億だけが動く MoE（専門家 256・1語に 8つ）。文脈は最大 262,144 トークン。画像も読める |
+| 大きさ | 37.7GB。動かすと約 39GB のメモリを使う（64GB 以上の Mac 向け） |
+| 動かし方 | [mlx-vlm](https://github.com/Blaizzy/mlx-vlm)（0.7.11）の OpenAI 互換のサーバー。この Mac では、社内のローカル LLM の管理ウィンドウが `127.0.0.1:58371` で起動する（モデル名 `froggeric8`） |
+| 速さ | この T2 の文で、Dify の中の 1回が 2〜6秒（M2 Max・96GB。「8. 記録」） |
+
+- 断る働きを外した派生を使ったのは、社内でほかの作業にも使っている物をそのまま使ったためです。訳す文は、辞書の決まりと答え合わせで縛っています
+- 別のモデル・別のサーバーで動かすときは、OpenAI 互換の口（`/v1/chat/completions`）を用意し、`engine.py` の `MODELS` か、次の環境変数でつなぎ先を変えます: `KH_T2_Q36_URL`（例 `http://127.0.0.1:8080/v1`）・`KH_T2_Q36_MODEL`（サーバーに渡すモデル名）
+- ほかに `MODELS` にあるモデル（DeepSeek 9B・Inkling 2 Mini・Qwen3.8 など）は、試しに流した物です。T2 の記事の比べには使っていません
+
+動いているかは次で見ます。
 
 ```bash
 python3 T2/engine.py --health
@@ -152,14 +169,42 @@ python3 T2/engine.py --health
 python3 T2/server.py
 ```
 
-### 手順4　Dify の設定を 2つ足して、起動する
+### 手順4　Dify を立てて、設定を足し、起動する
 
-Dify の `docker/.env` に、次の 2行を足します。1行めは、コンテナの中から Mac の口（`host.docker.internal`）を呼ぶため、2行めは、LLM の 1回が 600秒を超えても切れないようにするためです。
+Dify は、LLM を使う仕組みを、画面の上で箱（ノード）と線をつないで組めるオープンソースの LLM アプリ開発プラットフォームです。この T2 では、そのワークフローの機能で、訳す流れ（`dify/gopen_flow.yml`）を組みました。使った版は **1.19.0**（Docker でこの Mac に立てたセルフホスト）です。
 
-```text
-SSRF_PROXY_ALLOW_PRIVATE_DOMAINS=host.docker.internal
-HTTP_REQUEST_MAX_READ_TIMEOUT=1800
+1つめ。Dify を取ってきて、版を 1.19.0 にそろえます。
+
+```bash
+git clone https://github.com/langgenius/dify.git ~/dev/dify
 ```
+
+```bash
+cd ~/dev/dify && git checkout 1.19.0
+```
+
+2つめ。`docker/.env` を作り、公式の見本から変える行を書き足します。変えた行は全部 [`dify/env.example`](dify/env.example) にあります（秘密でない行だけ）。
+
+```bash
+cd ~/dev/dify/docker && cp .env.example .env
+```
+
+| 行 | 値 | 理由 |
+| --- | --- | --- |
+| `EXPOSE_NGINX_PORT` | `127.0.0.1:8880` | Dify の画面を、この Mac の中からだけ開く（`http://127.0.0.1:8880`） |
+| `EXPOSE_NGINX_SSL_PORT` | `127.0.0.1:8843` | 同じく、外に開かない |
+| `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` | `host.docker.internal` | コンテナの中から、Mac の口（`server.py`）を呼べるようにする。既定では、内部のアドレスへの通信は止められる |
+| `HTTP_REQUEST_MAX_READ_TIMEOUT` | `1800` | LLM の 1回が長くかかっても、HTTP リクエストのノードが待てるようにする（既定は 600秒） |
+
+鍵・パスワードの行（`SECRET_KEY` など）は、見本のままか、自分で作った値にします。リポジトリには入れません。
+
+3つめ。プラグインのデバッグの口（5003）も、この Mac の中だけにします。[`dify/docker-compose.override.example.yaml`](dify/docker-compose.override.example.yaml) を `docker/docker-compose.override.yaml` に写します。
+
+```bash
+cp ~/claude/dev/gOpenKhmerDictionary/T2/dify/docker-compose.override.example.yaml ~/dev/dify/docker/docker-compose.override.yaml
+```
+
+4つめ。起動して、`http://127.0.0.1:8880/install` で管理者のアカウントを作ります。作ったメールアドレスとパスワードは、`~/dev/dify/admin_account.txt` に `email: …`・`password: …` の 2行で書きます（手順5 の `setup_dify.py` と、動画を撮る道具が読みます。リポジトリには入れません）。
 
 ```bash
 cd ~/dev/dify/docker && docker compose up -d
@@ -285,6 +330,7 @@ cd ~/.claude/skills/playwright-skill/skills/playwright-skill && NODE_PATH=$PWD/n
 | 2026-12-03 | 0.5.0: Mac の処理（engine・Mac の口）・Dify の流れ図・作業役・AWS の中継・進み具合の画面を作った | AWS につながない試験 23件が全部合った。Dify の流れ図を API で動かし、Qwen3.6 でトンボの文が 1回で合格した（25.1秒）。AWS の中継は、作る操作をこの環境で止められたので、まだ作っていない |
 | 2026-12-03 | ローカル LLM の小さな試し（下の表） | Qwen3.6・DeepSeek 9B とも、4文すべて Dify の流れ図を最後まで通り、答え合わせに合格した |
 | 2026-12-03 | 0.5.1: AWS（東京）に中継を作り、外から呼んだ（下の「AWS を通した試し」） | 鍵なしは 401 で断られた。鍵ありの 3文は、Mac の作業役が SQS から取り、Dify で訳し、20秒の待ちの中で訳が返った。途中で 2つ直した（下の表の下） |
+| 2026-12-04 | 0.5.2: Dify の立て方（1.19.0・変えた設定の全部と見本のファイル）と、Qwen3.6 のモデルの情報（出どころ・ライセンス・大きさ・動かし方）を書いた。Qwen3.6 のつなぎ先を環境変数で変えられるようにした | 試験 23件が全部合った |
 
 ### AWS を通した試し（2026-12-03 23:48・Qwen3.6・語りの文・普通）
 

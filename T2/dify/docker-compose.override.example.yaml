@@ -1,0 +1,7 @@
+# T2: Dify（1.19.0）の docker/docker-compose.override.yaml の見本。
+# プラグインのデバッグの口（5003）を、この Mac の中からだけ開く（既定では外にも開く）。
+# 置き場: Dify を clone したフォルダの docker/docker-compose.override.yaml
+services:
+  plugin_daemon:
+    ports: !override
+      - "127.0.0.1:5003:5003"

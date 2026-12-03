@@ -4,7 +4,7 @@
 
 翻訳の API もネットも使いません。手元の AI（Claude Code や Codex など）が、このリポジトリの手順を読み、辞書を引き、自分で訳し、スクリプトで確かめます。
 
-> 公開用の小さな版（0.5.1）です。設計と実験のために公開しています。辞書は、いちばん裏付けの強い若者の言い方 30語と、スライドの例を動かすための「表の言い方」11語だけです。訳の良し悪しは、カンボジアの学生さんたちに協力してもらい、確かめている途中です。大事な文は、クメール語の分かる人に見てもらってください。
+> 公開用の小さな版（0.5.2）です。設計と実験のために公開しています。辞書は、いちばん裏付けの強い若者の言い方 30語と、スライドの例を動かすための「表の言い方」11語だけです。訳の良し悪しは、カンボジアの学生さんたちに協力してもらい、確かめている途中です。大事な文は、クメール語の分かる人に見てもらってください。
 
 ## 試し方
 
@@ -103,4 +103,4 @@ AI のモデルには手を入れません。追加の学習も、翻訳の API 
 
 A small Japanese → Khmer dictionary and workflow for local AI agents (Claude Code, Codex, etc.). No translation API and no network: the agent reads `SKILL.md` / `AGENTS.md`, looks up the tables with `tools/kh.py lookup`, writes the translation itself, and verifies it with `tools/kh.py check`. Python 3 standard library only.
 
-This is a small public edition (0.5.1) published for design and experiment. Its dictionary contains 30 youth/SNS expressions, each attested by multiple writers on two sites (YouTube and Facebook comments), plus 11 sample "table terms" (animals, Japan-specific things, a place name, youth slang) so that the examples of our slide deck can be run with `python3 T1/demo.py`. Since 0.5.0, `T2/` shows how to translate on a Mac with a Dify workflow, local LLMs and this dictionary, using AWS (Lambda + SQS + DynamoDB) only as a relay (`T2/README.md`). The translations are being reviewed with the help of Cambodian students; please have important text checked by a Khmer speaker.
+This is a small public edition (0.5.2) published for design and experiment. Its dictionary contains 30 youth/SNS expressions, each attested by multiple writers on two sites (YouTube and Facebook comments), plus 11 sample "table terms" (animals, Japan-specific things, a place name, youth slang) so that the examples of our slide deck can be run with `python3 T1/demo.py`. Since 0.5.0, `T2/` shows how to translate on a Mac with a Dify workflow, local LLMs and this dictionary, using AWS (Lambda + SQS + DynamoDB) only as a relay (`T2/README.md`). The translations are being reviewed with the help of Cambodian students; please have important text checked by a Khmer speaker.

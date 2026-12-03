@@ -33,7 +33,8 @@ import kh  # noqa: E402
 # 訳を書かせるローカル LLM（OpenAI 互換の口。gLocalLLMManager の管理ウィンドウで動かす物）。
 # 考えてから答えるモデル（DeepSeek 9B・Inkling 2 Mini）は、考える分で出力が切れないよう、上限を大きくし、temperature を送らない
 MODELS = {
-    'q36': {'label': 'Qwen3.6-35B-A3B froggeric MLX 8bit', 'url': 'http://127.0.0.1:58371/v1', 'model': 'froggeric8',
+    'q36': {'label': 'Qwen3.6-35B-A3B froggeric MLX 8bit', 'url': os.environ.get('KH_T2_Q36_URL', 'http://127.0.0.1:58371/v1'),
+            'model': os.environ.get('KH_T2_Q36_MODEL', 'froggeric8'),
             'max_tokens': 2048, 'temperature': 0.2},
     'deepseek9b': {'label': 'DeepSeek-V4-Pro Qwen3.5-9B heretic i1-Q4_K_M', 'url': 'http://127.0.0.1:8220/v1', 'model': 'deepseek9b',
                    'max_tokens': 8000, 'temperature': None},
