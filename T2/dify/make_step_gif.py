@@ -2,6 +2,7 @@
 
 元は snap_flow.js が撮った流れ図の全体（flow_snap/flow.png・2倍）と、ノードの位置（flow_nodes.json）。
 進む順は、実際のテスト実行の順（お守りの文・Qwen3.6 は、ループを 2回まわって合格した）。
+時間は実際の時間ではなく、どのノードも 0.5秒（実際は LLM が訳を書く段がほとんど）。枠は動かさず、ぱっと切り替える。
 通ったノードは薄い緑にし、いまのノードは赤い枠と短い名前の札で示す。
 
     uv run --with pillow python T2/dify/make_step_gif.py 出力.gif
@@ -70,11 +71,7 @@ done = []
 prev = None
 for k, (i, label) in enumerate(STEPS):
     r = rect(i)
-    if prev:                                   # 前のノードから、すっと動く（2コマ）
-        for a in (0.4, 0.75):
-            mid = tuple(p + (q - p) * a for p, q in zip(prev, r))
-            draw(mid, done, label).save(tmp / f'o{n:05d}.png'); n += 1
-    for _ in range(4):                         # そのノードで止まる
+    for _ in range(5):                         # 動かさず、ぱっと切り替えて 0.5秒止まる（実際の時間ではなく、どのノードも同じ間）
         draw(r, done, label).save(tmp / f'o{n:05d}.png'); n += 1
     if i not in done:
         done.append(i)
