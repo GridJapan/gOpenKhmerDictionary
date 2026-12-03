@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>T2 流れの進み具合</title>
+<style>
+  :root { --bg:#f6f4ee; --card:#fffdf8; --line:#d8cfc0; --ink:#2f2a26; --sub:#6f6259;
+          --run:#f39c34; --run-l:#ffe2bf; --ok:#3aa864; --ok-l:#dcf3e4; --ng:#d64545; --ng-l:#fbdcdc; --none:#eeebe4; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:"Noto Sans JP","Hiragino Kaku Gothic ProN","Noto Sans Khmer",sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:12px 20px; border-bottom:3px solid var(--ink); background:var(--card); flex-wrap:wrap; }
+  header h1 { font-size:20px; margin:0 12px 0 0; }
+  .pill { display:inline-block; padding:4px 12px; border-radius:99px; background:var(--none); font-size:14px; font-weight:700; }
+  .pill.busy { background:var(--run-l); color:#8a4b00; } .pill.ok { background:var(--ok-l); color:#1f6b3d; } .pill.ng { background:var(--ng-l); color:#8a1f1f; }
+  .top { display:grid; grid-template-columns: 1.1fr 1fr; gap:14px; padding:14px 20px 0; }
+  .card { background:var(--card); border:2px solid var(--line); border-radius:14px; padding:12px 16px; }
+  .lab { font-size:12px; font-weight:700; letter-spacing:.08em; color:var(--sub); }
+  .ja { font-size:22px; font-weight:900; line-height:1.4; margin-top:2px; }
+  .meta { font-size:14px; color:var(--sub); margin-top:4px; }
+  .now { font-size:24px; font-weight:900; line-height:1.4; margin-top:2px; }
+  .now.busy::before { content:"● "; color:var(--run); animation:blink 1s infinite; }
+  .km { font-family:"Noto Sans Khmer",sans-serif; font-size:24px; line-height:1.8; margin-top:2px; }
+  .note { font-size:13px; color:var(--sub); white-space:pre-wrap; max-height:4.5em; overflow:auto; }
+  .legend { display:flex; gap:14px; font-size:14px; margin-left:auto; align-items:center; }
+  .legend i { display:inline-block; width:16px; height:16px; border-radius:4px; vertical-align:-3px; margin-right:4px; border:2px solid; }
+  #wrap { padding:10px 20px 20px; }
+  svg { width:100%; height:auto; background:var(--card); border:2px solid var(--line); border-radius:14px; }
+  .node rect { stroke:#b9b0a2; stroke-width:2; fill:var(--none); }
+  .node text { font-size:17px; fill:var(--ink); font-weight:700; }
+  .node text.sub { font-size:13px; fill:var(--sub); font-weight:500; }
+  .node text.el { font-size:13px; fill:var(--sub); font-weight:700; }
+  .node.running rect { fill:var(--run-l); stroke:var(--run); stroke-width:5; animation:pulse 1s ease-in-out infinite; }
+  .node.succeeded rect { fill:var(--ok-l); stroke:var(--ok); stroke-width:3; }
+  .node.failed rect { fill:var(--ng-l); stroke:var(--ng); stroke-width:4; }
+  .loopbox { fill:#fbf7ee; stroke:#c9bda8; stroke-width:2; stroke-dasharray:8 6; }
+  .loopbox.running { stroke:var(--run); stroke-width:3; }
+  .loopbox.succeeded { stroke:var(--ok); }
+  .looptitle { font-size:18px; font-weight:900; fill:var(--sub); }
+  .edge { stroke:#b3a996; stroke-width:2.5; fill:none; }
+  .edge.done { stroke:var(--ok); stroke-width:4; }
+  .badge { fill:var(--run); } .badge.done { fill:var(--ok); }
+  .badgetext { fill:#fff; font-size:14px; font-weight:900; }
+  @keyframes pulse { 50% { stroke-opacity:.35; } }
+  @keyframes blink { 50% { opacity:.2; } }
+  a { color:inherit; }
+</style>
+</head>
+<body>
+<header>
+  <h1>T2 流れの進み具合</h1>
+  <span id="state" class="pill">確認中</span>
+  <span id="by" class="pill"></span>
+  <span id="time" class="pill"></span>
+  <span class="legend"><span><i style="background:var(--run-l);border-color:var(--run)"></i>動いている</span><span><i style="background:var(--ok-l);border-color:var(--ok)"></i>終わった</span><span><i style="background:var(--ng-l);border-color:var(--ng)"></i>失敗</span><span><i style="background:var(--none);border-color:#b9b0a2"></i>まだ・通らない</span></span>
+</header>
+<div class="top">
+  <div class="card"><div class="lab">原文</div><div id="ja" class="ja">—</div><div id="meta" class="meta"></div></div>
+  <div class="card"><div class="lab">いまの段</div><div id="now" class="now">—</div></div>
+</div>
+<div class="top" style="grid-template-columns:1fr">
+  <div class="card"><div class="lab" id="kmlab">訳（クメール語）</div><div id="km" class="km">—</div><div id="note" class="note"></div></div>
+</div>
+<div id="wrap"><svg id="flow"></svg></div>
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const SUB = { 'http-request': 'Mac の口を呼ぶ', 'code': '依頼を組む・値を取り出す', 'assigner': '次の回の準備', 'start': '依頼を受け取る', 'end': '訳を返す', 'loop': '' };
+const LLM = { q36: 'Qwen3.6-35B-A3B', deepseek9b: 'DeepSeek 9B', inkling2: 'Inkling 2 Mini', q38orca: 'Qwen3.8-27B', flashnext: 'Qwen3.8 Flash Next' };
+let G = null;
+const el = (tag, a, text) => { const e = document.createElementNS(NS, tag); for (const k in a || {}) e.setAttribute(k, a[k]); if (text !== undefined) e.textContent = text; return e; };
+
+function draw() {
+  const svg = document.getElementById('flow');
+  svg.replaceChildren();
+  const ns = G.nodes.filter(n => n.type !== 'loop-start');
+  const minX = Math.min(...ns.map(n => n.x)) - 30, minY = Math.min(...ns.map(n => n.y)) - 30;
+  const maxX = Math.max(...ns.map(n => n.x + n.w)) + 30, maxY = Math.max(...ns.map(n => n.y + Math.max(n.h, 72))) + 30;
+  svg.setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
+  const defs = el('defs'); const mk = el('marker', { id: 'ar', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto' });
+  mk.append(el('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#9c917f' })); defs.append(mk); svg.append(defs);
+  const box = id => { const n = G.nodes.find(x => x.id === id); return n && { x: n.x, y: n.y, w: n.type === 'loop-start' ? 30 : n.w, h: n.type === 'loop' ? n.h : 72 }; };
+  for (const n of ns.filter(n => n.type === 'loop')) {
+    const g = el('g', { id: `n-${n.id}` });
+    g.append(el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 18, class: 'loopbox' }));
+    g.append(el('text', { x: n.x + 24, y: n.y + 34, class: 'looptitle' }, `🔁 ${n.title}`));
+    g.append(el('text', { x: n.x + n.w - 24, y: n.y + 34, 'text-anchor': 'end', class: 'looptitle lc' }, ''));
+    svg.append(g);
+  }
+  for (const e of G.edges) {
+    const a = box(e.s), b = box(e.t); if (!a || !b) continue;
+    const sn = G.nodes.find(x => x.id === e.s), tn = G.nodes.find(x => x.id === e.t);
+    let x1 = a.x + a.w, y1 = a.y + (sn.type === 'loop' ? a.h / 2 : 36), x2 = b.x, y2 = b.y + (tn.type === 'loop' ? 40 : 36);
+    if (sn.type === 'loop') { x1 = a.x + 40; y1 = a.y + a.h; x2 = b.x + 40; y2 = b.y; }         // ループの下 → 次の段の上
+    else if (tn.type === 'loop') { x1 = a.x + a.w / 2; y1 = a.y + 72; x2 = b.x + b.w / 2; y2 = b.y; }
+    const d = Math.abs(y1 - y2) < 2 ? `M${x1},${y1} L${x2},${y2}` : `M${x1},${y1} C${x1},${(y1 + y2) / 2} ${x2},${(y1 + y2) / 2} ${x2},${y2}`;
+    svg.append(el('path', { d, class: 'edge', 'data-s': e.s, 'data-t': e.t, 'marker-end': 'url(#ar)' }));
+  }
+  for (const n of ns.filter(n => n.type !== 'loop')) {
+    const g = el('g', { id: `n-${n.id}`, class: 'node' });
+    g.append(el('rect', { x: n.x, y: n.y, width: n.w, height: 72, rx: 12 }));
+    g.append(el('text', { x: n.x + 14, y: n.y + 30 }, n.title.length > 15 ? n.title.slice(0, 15) + '…' : n.title));
+    g.append(el('text', { x: n.x + 14, y: n.y + 56, class: 'sub' }, SUB[n.type] ?? n.type));
+    g.append(el('text', { x: n.x + n.w - 10, y: n.y + 56, 'text-anchor': 'end', class: 'el' }, ''));
+    const bd = el('g', { class: 'bd', visibility: 'hidden' });
+    bd.append(el('circle', { cx: n.x + n.w - 4, cy: n.y + 4, r: 15, class: 'badge' }));
+    bd.append(el('text', { x: n.x + n.w - 4, y: n.y + 9, 'text-anchor': 'middle', class: 'badgetext' }, ''));
+    g.append(bd);
+    svg.append(g);
+  }
+}
+
+function setText(id, v) { document.getElementById(id).textContent = v; }
+
+async function tick() {
+  try {
+    if (!G) { G = await (await fetch('/api/graph')).json(); if (G.error) { setText('now', `図を取れません: ${G.error}`); G = null; return; } draw(); }
+    const s = await (await fetch('/api/status')).json();
+    if (s.error || !s.run) { setText('now', s.error ? `取れません: ${s.error}` : 'まだ実行がありません'); return; }
+    const r = s.run, running = r.status === 'running';
+    const st = document.getElementById('state');
+    st.textContent = running ? '動いている' : r.status === 'succeeded' ? '終わった' : r.status; st.className = 'pill ' + (running ? 'busy' : r.status === 'succeeded' ? 'ok' : 'ng');
+    setText('by', `きっかけ: ${r.by}`);
+    const sec = running && r.created_at ? Date.now() / 1000 - r.created_at : (r.elapsed || 0);   // 動いている間は、開始からの秒を数える
+    setText('time', `${Math.round(sec)}秒` + (r.created_at ? `（${new Date(r.created_at * 1000).toLocaleTimeString('ja-JP')} 開始）` : ''));
+    setText('ja', r.ja || '—');
+    setText('meta', `場面 ${r.scene || '—'} ・ 敬意 ${r.respect || '—'} ・ 訳すモデル ${LLM[r.llm] || r.llm || '—'}`);
+    for (const n of G.nodes.filter(n => n.type !== 'loop-start')) {
+      const g = document.getElementById(`n-${n.id}`), x = s.nodes[n.id];
+      if (n.type === 'loop') {
+        g.querySelector('rect').setAttribute('class', 'loopbox ' + (x ? x.status : ''));
+        const c = Math.max(0, ...G.nodes.filter(k => k.parent === n.id).map(k => (s.nodes[k.id] || {}).count || 0));
+        g.querySelector('.lc').textContent = c ? `${c}回め / ${n.loops}回まで` : `${n.loops}回まで`;
+        continue;
+      }
+      g.setAttribute('class', 'node ' + (x ? x.status : ''));
+      g.querySelector('.el').textContent = x && x.elapsed ? `${x.elapsed.toFixed(1)}秒` : '';
+      const bd = g.querySelector('.bd');
+      bd.setAttribute('visibility', x && x.count > 1 ? 'visible' : 'hidden');
+      if (x) { bd.querySelector('text').textContent = `×${x.count}`; bd.querySelector('circle').setAttribute('class', 'badge' + (x.status === 'running' ? '' : ' done')); }
+    }
+    document.querySelectorAll('#flow .edge').forEach(e => { const a = s.nodes[e.dataset.s], b = s.nodes[e.dataset.t]; e.setAttribute('class', a && b ? 'edge done' : 'edge'); });
+    const now = document.getElementById('now');
+    const cur = G.nodes.filter(n => n.type !== 'loop' && (s.nodes[n.id] || {}).status === 'running');
+    if (running) {
+      now.className = 'now busy';
+      now.textContent = cur.length ? cur.map(n => { const k = s.nodes[n.id].count; return n.parent ? `${n.title}（${k}回め）` : n.title; }).join(' ・ ') + ' をしています' : '次の段へ進んでいます';
+    } else {
+      now.className = 'now';
+      now.textContent = r.status === 'succeeded' ? (r.passed === 'true' ? `終わりました（答え合わせに合格・${r.attempts}回で）` : `終わりました（${r.attempts}回書かせても、答え合わせに合格しなかった）`) : `止まりました（${r.status}）`;
+    }
+    setText('kmlab', running ? '訳（クメール語）— まだ' : r.passed === 'true' ? '訳（クメール語）— 合格' : '訳（クメール語）— 合格していない');
+    setText('km', r.km || '—');
+    setText('note', r.passed === 'false' && r.note ? `最後の指摘: ${r.note}` : '');
+  } catch (e) { setText('now', `取れません: ${e}`); }
+}
+tick(); setInterval(tick, 2000);
+</script>
+</body>
+</html>

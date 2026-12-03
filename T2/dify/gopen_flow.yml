@@ -1,0 +1,1226 @@
+{
+ "app": {
+  "description": "日本語 → クメール語。公開版の辞書（gOpenKhmerDictionary）を引き、手元のローカル LLM に訳させ、辞書で答え合わせをする。AWS の中継から来た依頼を、Mac の作業役がこの流れ図で処理する（T2）",
+  "icon": "📖",
+  "icon_background": "#FDECB8",
+  "mode": "workflow",
+  "name": "gOpenKhmerDictionary T2（引く → ローカル LLM → 答え合わせ）",
+  "use_icon_as_answer_icon": false
+ },
+ "dependencies": [],
+ "kind": "app",
+ "version": "0.7.0",
+ "workflow": {
+  "conversation_variables": [],
+  "environment_variables": [],
+  "features": {
+   "file_upload": {
+    "enabled": false
+   },
+   "opening_statement": "",
+   "retriever_resource": {
+    "enabled": false
+   },
+   "sensitive_word_avoidance": {
+    "enabled": false
+   },
+   "speech_to_text": {
+    "enabled": false
+   },
+   "suggested_questions": [],
+   "suggested_questions_after_answer": {
+    "enabled": false
+   },
+   "text_to_speech": {
+    "enabled": false,
+    "language": "",
+    "voice": ""
+   }
+  },
+  "graph": {
+   "edges": [
+    {
+     "data": {
+      "isInIteration": false,
+      "isInLoop": false,
+      "sourceType": "start",
+      "targetType": "code"
+     },
+     "id": "start-source-c_in-target",
+     "source": "start",
+     "sourceHandle": "source",
+     "target": "c_in",
+     "targetHandle": "target",
+     "type": "custom",
+     "zIndex": 0
+    },
+    {
+     "data": {
+      "isInIteration": false,
+      "isInLoop": false,
+      "sourceType": "code",
+      "targetType": "http-request"
+     },
+     "id": "c_in-source-h_look-target",
+     "source": "c_in",
+     "sourceHandle": "source",
+     "target": "h_look",
+     "targetHandle": "target",
+     "type": "custom",
+     "zIndex": 0
+    },
+    {
+     "data": {
+      "isInIteration": false,
+      "isInLoop": false,
+      "sourceType": "http-request",
+      "targetType": "code"
+     },
+     "id": "h_look-source-c_look-target",
+     "source": "h_look",
+     "sourceHandle": "source",
+     "target": "c_look",
+     "targetHandle": "target",
+     "type": "custom",
+     "zIndex": 0
+    },
+    {
+     "data": {
+      "isInIteration": false,
+      "isInLoop": false,
+      "sourceType": "code",
+      "targetType": "loop"
+     },
+     "id": "c_look-source-write_loop-target",
+     "source": "c_look",
+     "sourceHandle": "source",
+     "target": "write_loop",
+     "targetHandle": "target",
+     "type": "custom",
+     "zIndex": 0
+    },
+    {
+     "data": {
+      "isInIteration": false,
+      "isInLoop": false,
+      "sourceType": "loop",
+      "targetType": "code"
+     },
+     "id": "write_loop-source-c_out-target",
+     "source": "write_loop",
+     "sourceHandle": "source",
+     "target": "c_out",
+     "targetHandle": "target",
+     "type": "custom",
+     "zIndex": 0
+    },
+    {
+     "data": {
+      "isInIteration": false,
+      "isInLoop": false,
+      "sourceType": "code",
+      "targetType": "end"
+     },
+     "id": "c_out-source-end-target",
+     "source": "c_out",
+     "sourceHandle": "source",
+     "target": "end",
+     "targetHandle": "target",
+     "type": "custom",
+     "zIndex": 0
+    },
+    {
+     "data": {
+      "isInIteration": false,
+      "isInLoop": true,
+      "sourceType": "loop-start",
+      "targetType": "code",
+      "loop_id": "write_loop"
+     },
+     "id": "write_loopstart-source-l_w-target",
+     "source": "write_loopstart",
+     "sourceHandle": "source",
+     "target": "l_w",
+     "targetHandle": "target",
+     "type": "custom",
+     "zIndex": 1002
+    },
+    {
+     "data": {
+      "isInIteration": false,
+      "isInLoop": true,
+      "sourceType": "code",
+      "targetType": "http-request",
+      "loop_id": "write_loop"
+     },
+     "id": "l_w-source-l_hw-target",
+     "source": "l_w",
+     "sourceHandle": "source",
+     "target": "l_hw",
+     "targetHandle": "target",
+     "type": "custom",
+     "zIndex": 1002
+    },
+    {
+     "data": {
+      "isInIteration": false,
+      "isInLoop": true,
+      "sourceType": "http-request",
+      "targetType": "code",
+      "loop_id": "write_loop"
+     },
+     "id": "l_hw-source-l_r-target",
+     "source": "l_hw",
+     "sourceHandle": "source",
+     "target": "l_r",
+     "targetHandle": "target",
+     "type": "custom",
+     "zIndex": 1002
+    },
+    {
+     "data": {
+      "isInIteration": false,
+      "isInLoop": true,
+      "sourceType": "code",
+      "targetType": "http-request",
+      "loop_id": "write_loop"
+     },
+     "id": "l_r-source-l_hc-target",
+     "source": "l_r",
+     "sourceHandle": "source",
+     "target": "l_hc",
+     "targetHandle": "target",
+     "type": "custom",
+     "zIndex": 1002
+    },
+    {
+     "data": {
+      "isInIteration": false,
+      "isInLoop": true,
+      "sourceType": "http-request",
+      "targetType": "code",
+      "loop_id": "write_loop"
+     },
+     "id": "l_hc-source-l_d-target",
+     "source": "l_hc",
+     "sourceHandle": "source",
+     "target": "l_d",
+     "targetHandle": "target",
+     "type": "custom",
+     "zIndex": 1002
+    },
+    {
+     "data": {
+      "isInIteration": false,
+      "isInLoop": true,
+      "sourceType": "code",
+      "targetType": "assigner",
+      "loop_id": "write_loop"
+     },
+     "id": "l_d-source-l_set-target",
+     "source": "l_d",
+     "sourceHandle": "source",
+     "target": "l_set",
+     "targetHandle": "target",
+     "type": "custom",
+     "zIndex": 1002
+    }
+   ],
+   "nodes": [
+    {
+     "data": {
+      "desc": "",
+      "selected": false,
+      "title": "開始（原文・場面・敬意・モデル）",
+      "type": "start",
+      "variables": [
+       {
+        "label": "日本語の原文（1文）",
+        "max_length": 500,
+        "options": [],
+        "required": true,
+        "type": "paragraph",
+        "variable": "ja"
+       },
+       {
+        "label": "場面（narration＝語りの文／drama＝会話／youth＝若者の会話／sns＝SNS のコメント）",
+        "max_length": 48,
+        "options": [
+         "narration",
+         "drama",
+         "youth",
+         "sns"
+        ],
+        "required": true,
+        "type": "select",
+        "variable": "scene"
+       },
+       {
+        "label": "敬意",
+        "max_length": 48,
+        "options": [
+         "くだけた",
+         "普通",
+         "丁寧"
+        ],
+        "required": true,
+        "type": "select",
+        "variable": "respect"
+       },
+       {
+        "label": "訳を書かせるローカル LLM",
+        "max_length": 48,
+        "options": [
+         "q36",
+         "deepseek9b",
+         "inkling2",
+         "q38orca",
+         "flashnext"
+        ],
+        "required": true,
+        "type": "select",
+        "variable": "llm"
+       }
+      ]
+     },
+     "height": 90,
+     "id": "start",
+     "position": {
+      "x": 0,
+      "y": 0
+     },
+     "positionAbsolute": {
+      "x": 0,
+      "y": 0
+     },
+     "selected": false,
+     "sourcePosition": "right",
+     "targetPosition": "left",
+     "type": "custom",
+     "width": 244
+    },
+    {
+     "data": {
+      "desc": "",
+      "selected": false,
+      "title": "依頼を組む",
+      "type": "code",
+      "code": "import json\n\ndef body(**kw):\n    return json.dumps(kw, ensure_ascii=False)\n\ndef main(ja, scene, respect):\n    return {'lookup_body': body(ja=ja, scene=scene, respect=respect)}\n",
+      "code_language": "python3",
+      "variables": [
+       {
+        "variable": "ja",
+        "value_selector": [
+         "start",
+         "ja"
+        ]
+       },
+       {
+        "variable": "scene",
+        "value_selector": [
+         "start",
+         "scene"
+        ]
+       },
+       {
+        "variable": "respect",
+        "value_selector": [
+         "start",
+         "respect"
+        ]
+       }
+      ],
+      "outputs": {
+       "lookup_body": {
+        "children": null,
+        "type": "string"
+       }
+      }
+     },
+     "height": 54,
+     "id": "c_in",
+     "position": {
+      "x": 320,
+      "y": 0
+     },
+     "positionAbsolute": {
+      "x": 320,
+      "y": 0
+     },
+     "selected": false,
+     "sourcePosition": "right",
+     "targetPosition": "left",
+     "type": "custom",
+     "width": 244
+    },
+    {
+     "data": {
+      "desc": "",
+      "selected": false,
+      "title": "① 辞書を引く（ヒントのカード）",
+      "type": "http-request",
+      "method": "post",
+      "url": "http://host.docker.internal:8799/lookup",
+      "authorization": {
+       "type": "no-auth",
+       "config": null
+      },
+      "headers": "Content-Type:application/json",
+      "params": "",
+      "body": {
+       "type": "raw-text",
+       "data": [
+        {
+         "id": "h_look-body",
+         "key": "",
+         "type": "text",
+         "value": "{{#c_in.lookup_body#}}"
+        }
+       ]
+      },
+      "timeout": {
+       "connect": 10,
+       "read": 60,
+       "write": 30,
+       "max_connect_timeout": 0,
+       "max_read_timeout": 0,
+       "max_write_timeout": 0
+      },
+      "retry_config": {
+       "retry_enabled": false,
+       "max_retries": 1,
+       "retry_interval": 1000
+      },
+      "ssl_verify": true,
+      "variables": []
+     },
+     "height": 90,
+     "id": "h_look",
+     "position": {
+      "x": 640,
+      "y": 0
+     },
+     "positionAbsolute": {
+      "x": 640,
+      "y": 0
+     },
+     "selected": false,
+     "sourcePosition": "right",
+     "targetPosition": "left",
+     "type": "custom",
+     "width": 244
+    },
+    {
+     "data": {
+      "desc": "",
+      "selected": false,
+      "title": "LLM への依頼を取り出す",
+      "type": "code",
+      "code": "import json\n\ndef body(**kw):\n    return json.dumps(kw, ensure_ascii=False)\n\ndef main(resp):\n    d = json.loads(resp)\n    return {'messages': json.dumps(d['messages'], ensure_ascii=False), 'card': d.get('text') or ''}\n",
+      "code_language": "python3",
+      "variables": [
+       {
+        "variable": "resp",
+        "value_selector": [
+         "h_look",
+         "body"
+        ]
+       }
+      ],
+      "outputs": {
+       "messages": {
+        "children": null,
+        "type": "string"
+       },
+       "card": {
+        "children": null,
+        "type": "string"
+       }
+      }
+     },
+     "height": 54,
+     "id": "c_look",
+     "position": {
+      "x": 960,
+      "y": 0
+     },
+     "positionAbsolute": {
+      "x": 960,
+      "y": 0
+     },
+     "selected": false,
+     "sourcePosition": "right",
+     "targetPosition": "left",
+     "type": "custom",
+     "width": 244
+    },
+    {
+     "data": {
+      "desc": "",
+      "selected": false,
+      "title": "②③ LLM が訳し、辞書が答え合わせ（3回まで）",
+      "type": "loop",
+      "break_conditions": [
+       {
+        "comparison_operator": "is",
+        "id": "c-passed",
+        "value": "yes",
+        "varType": "string",
+        "variable_selector": [
+         "write_loop",
+         "passed"
+        ]
+       }
+      ],
+      "logical_operator": "and",
+      "loop_count": 3,
+      "start_node_id": "write_loopstart",
+      "error_handle_mode": "terminated",
+      "loop_variables": [
+       {
+        "id": "lv-msgs",
+        "label": "msgs",
+        "value": [
+         "c_look",
+         "messages"
+        ],
+        "value_type": "variable",
+        "var_type": "string"
+       },
+       {
+        "id": "lv-passed",
+        "label": "passed",
+        "value": "no",
+        "value_type": "constant",
+        "var_type": "string"
+       },
+       {
+        "id": "lv-km",
+        "label": "km",
+        "value": "",
+        "value_type": "constant",
+        "var_type": "string"
+       },
+       {
+        "id": "lv-note",
+        "label": "note",
+        "value": "",
+        "value_type": "constant",
+        "var_type": "string"
+       },
+       {
+        "id": "lv-n",
+        "label": "n",
+        "value": "0",
+        "value_type": "constant",
+        "var_type": "number"
+       },
+       {
+        "id": "lv-tokens",
+        "label": "tokens",
+        "value": "0",
+        "value_type": "constant",
+        "var_type": "number"
+       }
+      ],
+      "width": 2080,
+      "height": 300
+     },
+     "height": 300,
+     "id": "write_loop",
+     "position": {
+      "x": 0,
+      "y": 260
+     },
+     "positionAbsolute": {
+      "x": 0,
+      "y": 260
+     },
+     "selected": false,
+     "sourcePosition": "right",
+     "targetPosition": "left",
+     "type": "custom",
+     "width": 2080,
+     "zIndex": 1
+    },
+    {
+     "data": {
+      "desc": "",
+      "isInLoop": true,
+      "selected": false,
+      "title": "",
+      "type": "loop-start"
+     },
+     "draggable": false,
+     "height": 48,
+     "id": "write_loopstart",
+     "parentId": "write_loop",
+     "position": {
+      "x": 24,
+      "y": 120
+     },
+     "positionAbsolute": {
+      "x": 24,
+      "y": 380
+     },
+     "selectable": false,
+     "sourcePosition": "right",
+     "targetPosition": "left",
+     "type": "custom-loop-start",
+     "width": 44,
+     "zIndex": 1002
+    },
+    {
+     "data": {
+      "desc": "",
+      "selected": false,
+      "title": "LLM への依頼を組む",
+      "type": "code",
+      "code": "import json\n\ndef body(**kw):\n    return json.dumps(kw, ensure_ascii=False)\n\ndef main(msgs, llm, ja):\n    return {'write_body': body(llm=llm, ja=ja, messages=json.loads(msgs))}\n",
+      "code_language": "python3",
+      "variables": [
+       {
+        "variable": "msgs",
+        "value_selector": [
+         "write_loop",
+         "msgs"
+        ]
+       },
+       {
+        "variable": "llm",
+        "value_selector": [
+         "start",
+         "llm"
+        ]
+       },
+       {
+        "variable": "ja",
+        "value_selector": [
+         "start",
+         "ja"
+        ]
+       }
+      ],
+      "outputs": {
+       "write_body": {
+        "children": null,
+        "type": "string"
+       }
+      },
+      "isInLoop": true,
+      "isInIteration": false,
+      "loop_id": "write_loop"
+     },
+     "height": 54,
+     "id": "l_w",
+     "position": {
+      "x": 100,
+      "y": 100
+     },
+     "positionAbsolute": {
+      "x": 100,
+      "y": 360
+     },
+     "selected": false,
+     "sourcePosition": "right",
+     "targetPosition": "left",
+     "type": "custom",
+     "width": 244,
+     "parentId": "write_loop",
+     "zIndex": 1002
+    },
+    {
+     "data": {
+      "desc": "",
+      "selected": false,
+      "title": "② ローカル LLM が訳を書く（Mac）",
+      "type": "http-request",
+      "method": "post",
+      "url": "http://host.docker.internal:8799/write",
+      "authorization": {
+       "type": "no-auth",
+       "config": null
+      },
+      "headers": "Content-Type:application/json",
+      "params": "",
+      "body": {
+       "type": "raw-text",
+       "data": [
+        {
+         "id": "l_hw-body",
+         "key": "",
+         "type": "text",
+         "value": "{{#l_w.write_body#}}"
+        }
+       ]
+      },
+      "timeout": {
+       "connect": 10,
+       "read": 1800,
+       "write": 30,
+       "max_connect_timeout": 0,
+       "max_read_timeout": 0,
+       "max_write_timeout": 0
+      },
+      "retry_config": {
+       "retry_enabled": false,
+       "max_retries": 1,
+       "retry_interval": 1000
+      },
+      "ssl_verify": true,
+      "variables": [],
+      "isInLoop": true,
+      "isInIteration": false,
+      "loop_id": "write_loop"
+     },
+     "height": 90,
+     "id": "l_hw",
+     "position": {
+      "x": 420,
+      "y": 100
+     },
+     "positionAbsolute": {
+      "x": 420,
+      "y": 360
+     },
+     "selected": false,
+     "sourcePosition": "right",
+     "targetPosition": "left",
+     "type": "custom",
+     "width": 244,
+     "parentId": "write_loop",
+     "zIndex": 1002
+    },
+    {
+     "data": {
+      "desc": "",
+      "selected": false,
+      "title": "訳を取り出す",
+      "type": "code",
+      "code": "import json\n\ndef body(**kw):\n    return json.dumps(kw, ensure_ascii=False)\n\ndef main(resp, ja, scene, respect):\n    d = json.loads(resp)\n    km = d.get('km') or ''\n    pre = d.get('note') or d.get('error') or ''\n    return {'check_body': body(ja=ja, km=km, scene=scene, respect=respect, pre_note=pre), 'km': km,\n            'reply': d.get('reply') or '（空）', 'tokens': int(d.get('tokens') or 0)}\n",
+      "code_language": "python3",
+      "variables": [
+       {
+        "variable": "resp",
+        "value_selector": [
+         "l_hw",
+         "body"
+        ]
+       },
+       {
+        "variable": "ja",
+        "value_selector": [
+         "start",
+         "ja"
+        ]
+       },
+       {
+        "variable": "scene",
+        "value_selector": [
+         "start",
+         "scene"
+        ]
+       },
+       {
+        "variable": "respect",
+        "value_selector": [
+         "start",
+         "respect"
+        ]
+       }
+      ],
+      "outputs": {
+       "check_body": {
+        "children": null,
+        "type": "string"
+       },
+       "km": {
+        "children": null,
+        "type": "string"
+       },
+       "reply": {
+        "children": null,
+        "type": "string"
+       },
+       "tokens": {
+        "children": null,
+        "type": "number"
+       }
+      },
+      "isInLoop": true,
+      "isInIteration": false,
+      "loop_id": "write_loop"
+     },
+     "height": 54,
+     "id": "l_r",
+     "position": {
+      "x": 740,
+      "y": 100
+     },
+     "positionAbsolute": {
+      "x": 740,
+      "y": 360
+     },
+     "selected": false,
+     "sourcePosition": "right",
+     "targetPosition": "left",
+     "type": "custom",
+     "width": 244,
+     "parentId": "write_loop",
+     "zIndex": 1002
+    },
+    {
+     "data": {
+      "desc": "",
+      "selected": false,
+      "title": "③ 辞書で答え合わせ（Mac）",
+      "type": "http-request",
+      "method": "post",
+      "url": "http://host.docker.internal:8799/check",
+      "authorization": {
+       "type": "no-auth",
+       "config": null
+      },
+      "headers": "Content-Type:application/json",
+      "params": "",
+      "body": {
+       "type": "raw-text",
+       "data": [
+        {
+         "id": "l_hc-body",
+         "key": "",
+         "type": "text",
+         "value": "{{#l_r.check_body#}}"
+        }
+       ]
+      },
+      "timeout": {
+       "connect": 10,
+       "read": 60,
+       "write": 30,
+       "max_connect_timeout": 0,
+       "max_read_timeout": 0,
+       "max_write_timeout": 0
+      },
+      "retry_config": {
+       "retry_enabled": false,
+       "max_retries": 1,
+       "retry_interval": 1000
+      },
+      "ssl_verify": true,
+      "variables": [],
+      "isInLoop": true,
+      "isInIteration": false,
+      "loop_id": "write_loop"
+     },
+     "height": 90,
+     "id": "l_hc",
+     "position": {
+      "x": 1060,
+      "y": 100
+     },
+     "positionAbsolute": {
+      "x": 1060,
+      "y": 360
+     },
+     "selected": false,
+     "sourcePosition": "right",
+     "targetPosition": "left",
+     "type": "custom",
+     "width": 244,
+     "parentId": "write_loop",
+     "zIndex": 1002
+    },
+    {
+     "data": {
+      "desc": "",
+      "selected": false,
+      "title": "合格したかを読む",
+      "type": "code",
+      "code": "import json\n\ndef body(**kw):\n    return json.dumps(kw, ensure_ascii=False)\n\ndef main(resp, msgs, reply, km, n, tokens, got):\n    d = json.loads(resp)\n    ok = bool(d.get('passed'))\n    m = json.loads(msgs)\n    if not ok:\n        m += [{'role': 'assistant', 'content': reply}, {'role': 'user', 'content': d.get('retry') or ''}]\n    return {'passed': 'yes' if ok else 'no', 'km': km, 'note': '' if ok else (d.get('text') or ''),\n            'next_msgs': json.dumps(m, ensure_ascii=False), 'n': int(n or 0) + 1, 'tokens': int(tokens or 0) + int(got or 0)}\n",
+      "code_language": "python3",
+      "variables": [
+       {
+        "variable": "resp",
+        "value_selector": [
+         "l_hc",
+         "body"
+        ]
+       },
+       {
+        "variable": "msgs",
+        "value_selector": [
+         "write_loop",
+         "msgs"
+        ]
+       },
+       {
+        "variable": "reply",
+        "value_selector": [
+         "l_r",
+         "reply"
+        ]
+       },
+       {
+        "variable": "km",
+        "value_selector": [
+         "l_r",
+         "km"
+        ]
+       },
+       {
+        "variable": "n",
+        "value_selector": [
+         "write_loop",
+         "n"
+        ]
+       },
+       {
+        "variable": "tokens",
+        "value_selector": [
+         "write_loop",
+         "tokens"
+        ]
+       },
+       {
+        "variable": "got",
+        "value_selector": [
+         "l_r",
+         "tokens"
+        ]
+       }
+      ],
+      "outputs": {
+       "passed": {
+        "children": null,
+        "type": "string"
+       },
+       "km": {
+        "children": null,
+        "type": "string"
+       },
+       "note": {
+        "children": null,
+        "type": "string"
+       },
+       "next_msgs": {
+        "children": null,
+        "type": "string"
+       },
+       "n": {
+        "children": null,
+        "type": "number"
+       },
+       "tokens": {
+        "children": null,
+        "type": "number"
+       }
+      },
+      "isInLoop": true,
+      "isInIteration": false,
+      "loop_id": "write_loop"
+     },
+     "height": 54,
+     "id": "l_d",
+     "position": {
+      "x": 1380,
+      "y": 100
+     },
+     "positionAbsolute": {
+      "x": 1380,
+      "y": 360
+     },
+     "selected": false,
+     "sourcePosition": "right",
+     "targetPosition": "left",
+     "type": "custom",
+     "width": 244,
+     "parentId": "write_loop",
+     "zIndex": 1002
+    },
+    {
+     "data": {
+      "desc": "",
+      "selected": false,
+      "title": "今の訳と依頼を入れ替える",
+      "type": "assigner",
+      "version": "2",
+      "items": [
+       {
+        "input_type": "variable",
+        "operation": "over-write",
+        "value": [
+         "l_d",
+         "next_msgs"
+        ],
+        "variable_selector": [
+         "write_loop",
+         "msgs"
+        ],
+        "write_mode": "over-write"
+       },
+       {
+        "input_type": "variable",
+        "operation": "over-write",
+        "value": [
+         "l_d",
+         "passed"
+        ],
+        "variable_selector": [
+         "write_loop",
+         "passed"
+        ],
+        "write_mode": "over-write"
+       },
+       {
+        "input_type": "variable",
+        "operation": "over-write",
+        "value": [
+         "l_d",
+         "km"
+        ],
+        "variable_selector": [
+         "write_loop",
+         "km"
+        ],
+        "write_mode": "over-write"
+       },
+       {
+        "input_type": "variable",
+        "operation": "over-write",
+        "value": [
+         "l_d",
+         "note"
+        ],
+        "variable_selector": [
+         "write_loop",
+         "note"
+        ],
+        "write_mode": "over-write"
+       },
+       {
+        "input_type": "variable",
+        "operation": "over-write",
+        "value": [
+         "l_d",
+         "n"
+        ],
+        "variable_selector": [
+         "write_loop",
+         "n"
+        ],
+        "write_mode": "over-write"
+       },
+       {
+        "input_type": "variable",
+        "operation": "over-write",
+        "value": [
+         "l_d",
+         "tokens"
+        ],
+        "variable_selector": [
+         "write_loop",
+         "tokens"
+        ],
+        "write_mode": "over-write"
+       }
+      ],
+      "isInLoop": true,
+      "isInIteration": false,
+      "loop_id": "write_loop"
+     },
+     "height": 86,
+     "id": "l_set",
+     "position": {
+      "x": 1700,
+      "y": 100
+     },
+     "positionAbsolute": {
+      "x": 1700,
+      "y": 360
+     },
+     "selected": false,
+     "sourcePosition": "right",
+     "targetPosition": "left",
+     "type": "custom",
+     "width": 244,
+     "parentId": "write_loop",
+     "zIndex": 1002
+    },
+    {
+     "data": {
+      "desc": "",
+      "selected": false,
+      "title": "④ 訳を決める",
+      "type": "code",
+      "code": "import json\n\ndef body(**kw):\n    return json.dumps(kw, ensure_ascii=False)\n\ndef main(passed, km, note, n, tokens, llm):\n    return {'km': km, 'passed': 'true' if passed == 'yes' else 'false', 'note': note, 'attempts': int(n or 0), 'tokens': int(tokens or 0), 'llm': llm}\n",
+      "code_language": "python3",
+      "variables": [
+       {
+        "variable": "passed",
+        "value_selector": [
+         "write_loop",
+         "passed"
+        ]
+       },
+       {
+        "variable": "km",
+        "value_selector": [
+         "write_loop",
+         "km"
+        ]
+       },
+       {
+        "variable": "note",
+        "value_selector": [
+         "write_loop",
+         "note"
+        ]
+       },
+       {
+        "variable": "n",
+        "value_selector": [
+         "write_loop",
+         "n"
+        ]
+       },
+       {
+        "variable": "tokens",
+        "value_selector": [
+         "write_loop",
+         "tokens"
+        ]
+       },
+       {
+        "variable": "llm",
+        "value_selector": [
+         "start",
+         "llm"
+        ]
+       }
+      ],
+      "outputs": {
+       "km": {
+        "children": null,
+        "type": "string"
+       },
+       "passed": {
+        "children": null,
+        "type": "string"
+       },
+       "note": {
+        "children": null,
+        "type": "string"
+       },
+       "attempts": {
+        "children": null,
+        "type": "number"
+       },
+       "tokens": {
+        "children": null,
+        "type": "number"
+       },
+       "llm": {
+        "children": null,
+        "type": "string"
+       }
+      }
+     },
+     "height": 54,
+     "id": "c_out",
+     "position": {
+      "x": 0,
+      "y": 660
+     },
+     "positionAbsolute": {
+      "x": 0,
+      "y": 660
+     },
+     "selected": false,
+     "sourcePosition": "right",
+     "targetPosition": "left",
+     "type": "custom",
+     "width": 244
+    },
+    {
+     "data": {
+      "desc": "",
+      "selected": false,
+      "title": "終了（訳を返す）",
+      "type": "end",
+      "outputs": [
+       {
+        "variable": "km",
+        "value_selector": [
+         "c_out",
+         "km"
+        ],
+        "value_type": "string"
+       },
+       {
+        "variable": "passed",
+        "value_selector": [
+         "c_out",
+         "passed"
+        ],
+        "value_type": "string"
+       },
+       {
+        "variable": "note",
+        "value_selector": [
+         "c_out",
+         "note"
+        ],
+        "value_type": "string"
+       },
+       {
+        "variable": "attempts",
+        "value_selector": [
+         "c_out",
+         "attempts"
+        ],
+        "value_type": "number"
+       },
+       {
+        "variable": "tokens",
+        "value_selector": [
+         "c_out",
+         "tokens"
+        ],
+        "value_type": "number"
+       },
+       {
+        "variable": "llm",
+        "value_selector": [
+         "c_out",
+         "llm"
+        ],
+        "value_type": "string"
+       }
+      ]
+     },
+     "height": 90,
+     "id": "end",
+     "position": {
+      "x": 320,
+      "y": 660
+     },
+     "positionAbsolute": {
+      "x": 320,
+      "y": 660
+     },
+     "selected": false,
+     "sourcePosition": "right",
+     "targetPosition": "left",
+     "type": "custom",
+     "width": 244
+    }
+   ],
+   "viewport": {
+    "x": 40,
+    "y": 60,
+    "zoom": 0.7
+   }
+  }
+ }
+}

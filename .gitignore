@@ -3,3 +3,7 @@ __pycache__/
 .DS_Store
 訳.jsonl
 T2/build/
+T2/dify/video/
+T2/dify/s_*.png
+T2/monitor/video/
+T2/monitor/s_*.png

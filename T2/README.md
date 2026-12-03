@@ -1,227 +1,303 @@
-# T2：サーバーレス（AWS Lambda）で通信して、辞書を引く
+# T2：AWS を中継にして、Mac の Dify と辞書とローカル LLM で訳す
 
-公開版の辞書（`tools/kh.py` の lookup・check）を、AWS Lambda に置き、HTTPS で呼んで引けるようにするためのフォルダです。手元に辞書を置かなくても、URL に JSON を送れば、手元で `python3 tools/kh.py` を動かしたときと同じ文字が返ります。
+外から送られた日本語の文を、**Mac の中で**、辞書を引き（ヒントのカード）→ ローカル LLM が訳し → 辞書で答え合わせをして、クメール語の訳を返す仕組みです。
 
-- **訳すのは、呼んだ側の AI です。** Lambda は辞書を引く（lookup）・確かめる（check）だけで、訳しません。翻訳の API も呼びません
-- 辞書の中身は、このリポジトリの `tools/kh.py` と `data/` を、そのまま zip に入れた物です。Lambda の出す文字は、手元の出力と 1字も違いません（`T2/local_test.py` で確かめる）
-- 外の部品は要りません（Python の標準ライブラリだけ）。zip は約 29KB です
+- **AWS は中継だけです。** 依頼を受け付けて Mac へ渡し、Mac が書いた結果を返します。辞書も LLM も、AWS には置きません
+- **Mac の処理は Dify の流れ図で動かします。** AWS から届いた依頼がきっかけになり、Mac の作業役が Dify の流れ図を動かします。どの段を通ったかは、Dify の画面で見られます
+- **決まりは Dify の側に書きません。** ヒントのカード・訳の取り出し方・答え合わせ・書き直しの依頼は、Mac の口（`server.py`）と辞書（`tools/kh.py`）の中にあります。Dify の流れ図は、Mac の口を呼ぶ順だけを持ちます
+- 訳すのはローカル LLM（Qwen3.6・DeepSeek 9B・Inkling 2 Mini など）です。翻訳の API は使いません
+- **いまどの段かは、独自の「進み具合の画面」（`monitor/`）で見られます。** Dify の元の画面は、API で流した実行を図の上で動かさないので、社内で作った、Dify の流れを回す自作の道具のフローの画面をまねて作りました
 
-2026-12-03 に、手順と道具を作り、AWS につながない試験（349件）が通ったところまでです。**AWS に関数を作って呼んだ記録は、まだありません**（作ったら、下の「8. 記録」に書きます）。
+2026-12-03 の時点: Mac の側（辞書・Mac の口・Dify の流れ図・作業役）は動きます。**AWS の中継は、コードと作る手順（`relay/deploy.sh`）まで**で、AWS にはまだ作っていません（「8. 記録」）。
 
-## 1. 仕組み
-
-```text
- 呼ぶ側（AI・スクリプト・Dify など）
-      │  HTTPS の POST（JSON）
-      ▼
- Lambda の関数 URL ── Lambda（Python 3.13・arm64）
-                        lambda_function.py
-                          └ tools/kh.py の lookup_one・check_one を呼び、print した文字を返す
-                        data/（表）
-```
+## 1. システム構成図
 
 ```mermaid
 flowchart LR
-  A[呼ぶ側<br>AI・スクリプト・Dify] -- POST JSON --> B[関数 URL]
-  B --> C[Lambda<br>lambda_function.py]
-  C --> D[tools/kh.py<br>lookup・check]
-  D --> E[(data/<br>表)]
-  C -- JSON<br>text・passed --> A
+  C["呼ぶ側<br>AI・スクリプト<br>client.py"]
+  subgraph AWS["AWS（中継だけ・東京）"]
+    U["Lambda の関数 URL<br>relay/lambda_function.py<br>鍵 x-api-key を確かめる"]
+    Q[("SQS<br>依頼の番号")]
+    D[("DynamoDB<br>依頼と結果<br>1日で消える")]
+  end
+  subgraph MAC["Mac（M2 Max・96GB）"]
+    W["作業役<br>worker.py"]
+    subgraph DIFY["Dify（コンテナ）"]
+      F["流れ図<br>gopen_flow.yml"]
+    end
+    S["Mac の口<br>server.py :8799"]
+    K[("辞書<br>tools/kh.py・data/")]
+    L["ローカル LLM<br>Qwen3.6 :58371<br>DeepSeek 9B :8220<br>Inkling 2 Mini :8230"]
+    M["進み具合の画面<br>monitor/ :8800"]
+  end
+  C -- "POST /translate" --> U
+  U -- "依頼を置く" --> D
+  U -- "番号を入れる" --> Q
+  W -- "番号を取りに行く<br>（Mac から外へ）" --> Q
+  W -- "依頼を読む・結果を書く" --> D
+  W -- "Dify の API で動かす" --> F
+  F -- "host.docker.internal" --> S
+  S --> K
+  S --> L
+  M -. "2秒ごとに段の状態を読む<br>（Dify の管理の API）" .-> F
+  C -- "GET /jobs/番号" --> U
+  U -- "結果を読む" --> D
 ```
 
-- API Gateway は使いません。Lambda の「関数 URL」で、HTTPS の入口を 1つ持たせます
-- 関数は 1つです。依頼の `cmd` で、lookup・check・card を分けます
-- 置く物は表と道具だけで、データベースも保存も使いません（依頼の中身は残しません。CloudWatch Logs には、Lambda の起動の記録だけが残ります）
-
-## 2. 送る物と返る物
-
-POST の本文（JSON）:
-
-| cmd | 送る物 | 返る物 |
+| 部品 | 置き場所 | すること |
 | --- | --- | --- |
-| `lookup` | `scene`（drama・youth・sns・narration）・`respect`（くだけた・普通・丁寧。省くと普通）・`ja`（原文）・`brief`（省いてよい） | `version`・`cmd`・`text`（`kh.py lookup` と同じ文字） |
-| `check` | lookup の物に、`km`（訳）・`ok`（注意を通す理由。省いてよい） | 上の物に、`passed`（【OK】なら true） |
-| `card` | なし | `text`（訳す手順カード） |
+| 関数 URL ＋ Lambda | AWS | 鍵を確かめ、依頼を DynamoDB に置き、番号を SQS に入れる。20秒まで結果を待ち、できていれば返す |
+| SQS | AWS | 依頼の番号の列。Mac が取りに来るまで 1日残る |
+| DynamoDB | AWS | 依頼と結果。1日で消える（TTL） |
+| 作業役 `worker.py` | Mac | SQS から番号を取り、Dify の流れ図を API で動かし、結果を DynamoDB に書く。**Mac から AWS へ取りに行くので、Mac に外からの入口は要らない** |
+| Dify の流れ図 `dify/gopen_flow.yml` | Mac（Dify 1.19.0・コンテナ） | ① 引く → ② LLM が書く → ③ 答え合わせ（②③ を 3回まで）→ ④ 訳を決める。どの段も Mac の口を呼ぶ |
+| Mac の口 `server.py` | Mac（127.0.0.1:8799） | `/lookup`・`/write`・`/check`。中身は `engine.py`（辞書とローカル LLM を呼ぶ） |
+| 辞書 `tools/kh.py`・`data/` | Mac | ヒントのカード（lookup）と答え合わせ（check） |
+| ローカル LLM | Mac（gLocalLLMManager の管理ウィンドウ） | 訳を書く |
+| 進み具合の画面 `monitor/` | Mac（127.0.0.1:8800） | Dify の流れ図を描き直し、いちばん新しい実行の段の状態を 2秒ごとに色で出す（動いている＝オレンジ・終わった＝緑・失敗＝赤）。原文・モデル・いまの段・訳と合否・ループの回数も出す |
 
-- GET で呼ぶと、版と使える cmd だけを返します（生きているかの確かめ）
-- 誤った依頼（JSON でない・scene や respect が違う・原文が無い・2,000字を超える）には、400 と `error` を返します
+## 2. シーケンス図（1文を訳す）
 
-例:
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as 呼ぶ側
+  participant R as AWS 中継<br>(Lambda)
+  participant Q as SQS
+  participant D as DynamoDB
+  participant W as Mac 作業役<br>(worker.py)
+  participant F as Dify 流れ図
+  participant S as Mac の口<br>(server.py)
+  participant L as ローカル LLM
+  participant M as 進み具合の画面
 
-```bash
-curl -s -X POST "$KH_LAMBDA_URL" -H 'Content-Type: application/json' -d '{"cmd":"lookup","scene":"narration","respect":"普通","ja":"秋の空に、赤いトンボが飛んでいます。"}'
+  C->>R: POST /translate {ja, scene, respect, llm}・x-api-key
+  R->>D: 依頼を置く（status=queued）
+  R->>Q: 番号を入れる
+  W->>Q: 番号を取りに行く（20秒まで待つ）
+  Q-->>W: 番号
+  W->>D: 依頼を読む・status=working
+  W->>F: POST /v1/workflows/run（流しで受け取る）
+  F->>S: ① POST /lookup
+  S-->>F: ヒントのカード・LLM への依頼
+  loop ②③ 合格するまで（3回まで）
+    F->>S: ② POST /write {llm, messages}
+    S->>L: chat/completions
+    L-->>S: 訳
+    S-->>F: 訳文（取り出した 1行）
+    F->>S: ③ POST /check
+    S-->>F: 合格か・指摘・書き直しの依頼
+  end
+  loop 2秒ごと
+    M->>F: 段の状態を読む（node-executions）
+  end
+  F-->>W: ④ km・passed・note・attempts
+  W->>D: 結果を書く（status=done）
+  alt 20秒以内に終わった
+    R->>D: 結果を読む
+    R-->>C: 200 訳
+  else まだ
+    R-->>C: 202 jobId
+    C->>R: GET /jobs/jobId（5秒ごと）
+    R->>D: 結果を読む
+    R-->>C: 訳
+  end
 ```
+
+- **2分の壁**: Dify の外への呼び出しは、中継（squid）を通り、2分間なにも届かないと切られます（社内の自作の道具で分かったこと）。Mac の口の `/write` は、先に 200 を返し、待つ間は 30秒ごとに空白を送り、最後に JSON を送ります（JSON の前の空白は読むときに無視されます）。2026-12-03 に、DeepSeek 9B が 3回書いて 418.9秒かかった文が、切れずに最後まで通りました
+- ローカル LLM は 1文に数秒〜数分かかります（Inkling 2 Mini は考えてから答えるので数分）。そのため、中継は 20秒だけ待ち、あとは番号で取りに来てもらいます
+- Mac が止まっていると、依頼は queued のまま残ります（1日で消えます）
 
 ## 3. ファイル
 
 | ファイル | 中身 |
 | --- | --- |
-| `lambda_function.py` | Lambda の本体（入口は `lambda_function.lambda_handler`） |
-| `local_test.py` | AWS につながずに確かめる試験。`tests/cases.jsonl` の全部の文で、Lambda の返す文字が手元の `kh.py` と同じか・誤った依頼に 400 を返すか |
-| `build_zip.py` | Lambda に上げる zip を作る（`T2/build/khmer_dictionary_lambda.zip`。Git に入れない） |
-| `client.py` | 呼ぶ側の例。`kh.py` と同じ引数で、関数 URL に送る |
-| `trust_policy.json` | Lambda の実行ロールの信頼ポリシー（Lambda だけがこのロールを使える） |
+| `engine.py` | Mac の処理の本体。辞書を引く・LLM に書かせる・訳文を取り出す・答え合わせ・書き直しの依頼。使うローカル LLM の一覧（`MODELS`） |
+| `server.py` | Mac の口（127.0.0.1:8799）。Dify の流れ図が 1段ずつ呼ぶ |
+| `dify/flow_build.py` | Dify の流れ図のファイル `dify/gopen_flow.yml` を作る（手で画面から直さず、これで作り直す） |
+| `dify/setup_dify.py` | Dify に流れ図を取り込み、公開し、作業役の鍵を作る |
+| `dify/run_dify.py` | Dify の API で流れ図を 1回動かす |
+| `dify/record_video.js` | Dify の画面で流れ図が動く所を、動画に撮る |
+| `worker.py` | Mac の作業役（SQS → Dify → DynamoDB） |
+| `monitor/monitor.py`・`monitor/index.html` | 進み具合の画面（127.0.0.1:8800） |
+| `monitor/record_monitor.js` | 進み具合の画面を、Dify の API で文を流しながら動画に撮る |
+| `relay/lambda_function.py` | AWS の中継 |
+| `relay/deploy.sh` | AWS の中継（SQS・DynamoDB・Lambda・関数 URL）を作る |
+| `client.py` | 呼ぶ側の例（中継に送り、結果を待つ） |
+| `local_test.py` | ローカル LLM と AWS につながない試験（偽の LLM・偽の SQS と DynamoDB） |
+| `llm_test.py` | ローカル LLM を替えて、少しの文を Dify で訳す試し |
+| `trust_policy.json` | Lambda の実行ロールの信頼ポリシー |
 
-## 4. 構築手順
+## 4. 構築手順（Mac の側）
 
-要る物: AWS のアカウントと、AWS CLI（v2。`aws configure` 済み）。リージョンは東京（ap-northeast-1）で書きます。手順は、リポジトリの一番上のフォルダで動かします。
+要る物: Python 3.9 以上・[uv](https://docs.astral.sh/uv/)（作業役が boto3 を使うため）・Dify（セルフホスト。この手順は 1.19.0）・OpenAI 互換の口を持つローカル LLM。
 
-### 4.1 手元で確かめる
-
-```bash
-python3 T2/local_test.py
-```
-
-「合格」と出ることを確かめます。
-
-### 4.2 zip を作る
-
-```bash
-python3 T2/build_zip.py
-```
-
-### 4.3 実行ロールを作る（初めの 1回だけ）
-
-Lambda が動くときの権限です。ログを書く権限（AWSLambdaBasicExecutionRole）だけを付けます。
-
-```bash
-aws iam create-role --role-name gOpenKhmerDictionaryLambda --assume-role-policy-document file://T2/trust_policy.json
-```
-
-```bash
-aws iam attach-role-policy --role-name gOpenKhmerDictionaryLambda --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-```
-
-作ったロールの ARN を、次の手順で使います。
-
-```bash
-ROLE_ARN=$(aws iam get-role --role-name gOpenKhmerDictionaryLambda --query Role.Arn --output text)
-```
-
-（ロールを作った直後は、Lambda から見えるまで 10秒ほどかかることがあります。次の手順で「ロールを引き受けられない」と出たら、少し待って同じ命令を動かします）
-
-### 4.4 関数を作る
-
-```bash
-aws lambda create-function --region ap-northeast-1 --function-name gOpenKhmerDictionary --runtime python3.13 --architectures arm64 --handler lambda_function.lambda_handler --memory-size 256 --timeout 10 --role "$ROLE_ARN" --zip-file fileb://T2/build/khmer_dictionary_lambda.zip
-```
-
-- メモリ 256MB・時間の上限 10秒。表は小さいので、1回は数十ミリ秒で終わる見込みです（測ったら「8. 記録」に書く）
-
-同時に動く数の上限を決めます。URL を知った人が大量に呼んでも、料金が増えすぎないようにするためです。
-
-```bash
-aws lambda put-function-concurrency --region ap-northeast-1 --function-name gOpenKhmerDictionary --reserved-concurrent-executions 2
-```
-
-### 4.5 関数 URL を付ける
-
-認証の方式を、次の 2つから選びます。
-
-| 方式 | だれが呼べるか | 向いている場面 |
-| --- | --- | --- |
-| `NONE` | URL を知っているだれでも | 公開の辞書（中身は公開済み）を、試す人に配る。上の同時の数の上限で、料金を抑える |
-| `AWS_IAM` | AWS の権限を持つ人・物だけ（署名つきの依頼） | 社内だけで使う。呼ぶ側に AWS の署名が要る（`client.py` は、そのままでは使えない） |
-
-`NONE` で付けるとき:
-
-```bash
-aws lambda create-function-url-config --region ap-northeast-1 --function-name gOpenKhmerDictionary --auth-type NONE
-```
-
-だれでも URL から呼べるように、権限を足します（関数 URL の権限と、関数を動かす権限の 2つ）。
-
-```bash
-aws lambda add-permission --region ap-northeast-1 --function-name gOpenKhmerDictionary --statement-id FunctionUrlPublic --action lambda:InvokeFunctionUrl --principal "*" --function-url-auth-type NONE
-```
-
-```bash
-aws lambda add-permission --region ap-northeast-1 --function-name gOpenKhmerDictionary --statement-id FunctionUrlInvoke --action lambda:InvokeFunction --principal "*" --invoked-via-function-url
-```
-
-（2つめの命令が古い AWS CLI で通らないときは、CLI を新しくします。権限が足りないと、URL を呼んだときに 403 が返ります）
-
-URL を取り出します。
-
-```bash
-export KH_LAMBDA_URL=$(aws lambda get-function-url-config --region ap-northeast-1 --function-name gOpenKhmerDictionary --query FunctionUrl --output text)
-```
-
-### 4.6 呼んで確かめる
-
-生きているか:
-
-```bash
-curl -s "$KH_LAMBDA_URL"
-```
-
-引く（トンボの表の言い方 កន្ទុំរុយ が出る）:
-
-```bash
-python3 T2/client.py lookup --scene narration --respect 普通 --ja "秋の空に、赤いトンボが飛んでいます。"
-```
-
-確かめる（Google 翻訳の訳。トンボが ゴキブリ（កន្លាត）になっているので【直す】と出る）:
-
-```bash
-python3 T2/client.py check --scene narration --respect 普通 --ja "秋の空に、赤いトンボが飛んでいます。" --km "សត្វកន្លាតពណ៌ក្រហមកំពុងហើរនៅលើមេឃរដូវស្លឹកឈើជ្រុះ។"
-```
-
-手元の出力と同じかを比べます（何も出なければ同じ）。
-
-```bash
-diff <(python3 T2/client.py lookup --scene narration --respect 普通 --ja "秋の空に、赤いトンボが飛んでいます。") <(python3 tools/kh.py lookup --scene narration --respect 普通 --ja "秋の空に、赤いトンボが飛んでいます。")
-```
-
-## 5. 辞書を直したとき（入れ替え）
-
-表（`data/`）や `tools/kh.py` を直したら、手元の試験を通してから、zip を作り直して入れ替えます。
+### 手順1　試験を通す
 
 ```bash
 python3 T2/local_test.py
 ```
 
+### 手順2　ローカル LLM を動かす
+
+gLocalLLMManager の管理ウィンドウで、使うモデルを動かします。動いているかは次で見ます。
+
 ```bash
-python3 T2/build_zip.py
+python3 T2/engine.py --health
+```
+
+### 手順3　Mac の口を起動する
+
+```bash
+python3 T2/server.py
+```
+
+### 手順4　Dify の設定を 2つ足して、起動する
+
+Dify の `docker/.env` に、次の 2行を足します。1行めは、コンテナの中から Mac の口（`host.docker.internal`）を呼ぶため、2行めは、LLM の 1回が 600秒を超えても切れないようにするためです。
+
+```text
+SSRF_PROXY_ALLOW_PRIVATE_DOMAINS=host.docker.internal
+HTTP_REQUEST_MAX_READ_TIMEOUT=1800
 ```
 
 ```bash
-aws lambda update-function-code --region ap-northeast-1 --function-name gOpenKhmerDictionary --zip-file fileb://T2/build/khmer_dictionary_lambda.zip
+cd ~/dev/dify/docker && docker compose up -d
 ```
 
-返る `version` が、`VERSION` と同じになったことを確かめます。
+### 手順5　流れ図を取り込む
 
 ```bash
-curl -s "$KH_LAMBDA_URL"
-```
-
-## 6. 片付け（全部消す）
-
-```bash
-aws lambda delete-function-url-config --region ap-northeast-1 --function-name gOpenKhmerDictionary
+python3 T2/dify/flow_build.py
 ```
 
 ```bash
-aws lambda delete-function --region ap-northeast-1 --function-name gOpenKhmerDictionary
+python3 T2/dify/setup_dify.py
+```
+
+Dify の管理者のアカウントを `~/dev/dify/admin_account.txt`（`email:`・`password:` の 2行）から読みます。作業役の鍵は `~/.config/gopenkhmerdictionary/dify_app_key` にできます（リポジトリに入れない）。
+
+### 手順6　進み具合の画面を開く
+
+```bash
+python3 T2/monitor/monitor.py
+```
+
+ブラウザで `http://127.0.0.1:8800` を開きます。
+
+### 手順7　Dify で 1文訳す
+
+```bash
+python3 T2/dify/run_dify.py --llm q36 --scene narration --respect 普通 "秋の空に、赤いトンボが飛んでいます。"
+```
+
+## 5. 構築手順（AWS の中継）
+
+要る物: AWS CLI v2（`aws configure` 済み）。
+
+### 手順1　中継を作る
+
+```bash
+bash T2/relay/deploy.sh
+```
+
+SQS・DynamoDB・Lambda の実行ロール・Lambda・関数 URL を作り、最後に中継の URL を出します。中継の鍵は `~/.config/gopenkhmerdictionary/relay_key` にできます（画面にもリポジトリにも出しません）。2回めからは、Lambda のコードと設定だけを入れ替えます。
+
+- 関数 URL の認証は `NONE` で、Lambda の中で鍵（`x-api-key`）を確かめます。鍵の無い依頼は 401 で断り、SQS にも DynamoDB にも入れません
+- 同時に動く数は 2 までにしています（大量に呼ばれても料金が増えすぎないように）
+
+### 手順2　Mac の作業役を起動する
+
+```bash
+uv run --with boto3 python T2/worker.py
+```
+
+### 手順3　外から呼ぶ
+
+```bash
+export KH_RELAY_URL=$(aws lambda get-function-url-config --region ap-northeast-1 --function-name gOpenKhmerDictionaryRelay --query FunctionUrl --output text)
 ```
 
 ```bash
-aws iam detach-role-policy --role-name gOpenKhmerDictionaryLambda --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+export KH_RELAY_KEY=$(cat ~/.config/gopenkhmerdictionary/relay_key)
 ```
 
 ```bash
-aws iam delete-role --role-name gOpenKhmerDictionaryLambda
+python3 T2/client.py --llm q36 --scene narration --respect 普通 "受験の前に、神社でお守りを買いました。"
 ```
+
+### 片付け（AWS の物を全部消す）
+
+```bash
+aws lambda delete-function --region ap-northeast-1 --function-name gOpenKhmerDictionaryRelay
+```
+
+```bash
+aws sqs delete-queue --region ap-northeast-1 --queue-url $(aws sqs get-queue-url --region ap-northeast-1 --queue-name gOpenKhmerDictionary-jobs --query QueueUrl --output text)
+```
+
+```bash
+aws dynamodb delete-table --region ap-northeast-1 --table-name gOpenKhmerDictionary-jobs
+```
+
+```bash
+aws iam delete-role-policy --role-name gOpenKhmerDictionaryRelay --policy-name relay
+```
+
+```bash
+aws iam detach-role-policy --role-name gOpenKhmerDictionaryRelay --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+```
+
+```bash
+aws iam delete-role --role-name gOpenKhmerDictionaryRelay
+```
+
+## 6. 動画を撮る
+
+Dify・Mac の口・進み具合の画面・ローカル LLM（Qwen3.6・DeepSeek 9B）が動いていることを確かめてから、Playwright で撮ります。入っている Chrome を、別の一時プロファイルで、画面を出さずに動かします（ログインの画面は撮りません）。
+
+進み具合の画面（API で流した 2文。AWS から来た依頼と同じ道）:
+
+```bash
+cd ~/.claude/skills/playwright-skill/skills/playwright-skill && NODE_PATH=$PWD/node_modules node ~/claude/dev/gOpenKhmerDictionary/T2/monitor/record_monitor.js
+```
+
+Dify の元の画面（テスト実行の 2文。図の全体を出したまま撮る）:
+
+```bash
+cd ~/.claude/skills/playwright-skill/skills/playwright-skill && NODE_PATH=$PWD/node_modules node ~/claude/dev/gOpenKhmerDictionary/T2/dify/record_video.js
+```
+
+`T2/monitor/video/*.webm`・`T2/dify/video/*.webm` ができます（Git に入れない）。
 
 ## 7. 気をつけること
 
-- **料金**: Lambda は呼ばれた分だけ掛かります。上限は、同時に動く数（4.4 で 2）で抑えます。`NONE` の URL は、知った人ならだれでも呼べます
-- **送った文**: Lambda は送られた文を保存しません。ただし、送る文は AWS を通ります。人に見せたくない文は送らないでください
-- **できないこと**: 手元の `kh.py` と同じです（README の「できないこと」）。訳の良し悪しは決めません。check が止めるのは「確実な誤り」だけです
-- 手元の `kh.py` の `--file`（2文以上をまとめて）は、まだ Lambda に入れていません。1回に 1文です
+- **送った文**: 依頼の文と訳は、AWS の SQS と DynamoDB を通り、1日残ります。人に見せたくない文は送らないでください
+- **鍵**: 中継の鍵と Dify の作業役の鍵は、`~/.config/gopenkhmerdictionary/` にだけ置きます
+- **時間**: ローカル LLM は 1つずつ訳します。依頼が重なると、順に待ちます
+- **できないこと**: 訳の意味の良し悪しは決めません。答え合わせが止めるのは「確実な誤り」（表の言い方を使っていない・口調・敬意・原文に無い人称 など）だけです
 
 ## 8. 記録
 
 | 日 | したこと | 結果 |
 | --- | --- | --- |
-| 2026-12-03 | 本体・試験・zip を作る道具・呼ぶ側・この手順を作った | AWS につながない試験 349件が全部合った（tests/cases.jsonl の lookup・check と、card・base64 の本文・GET・誤った依頼 8種）。zip（10ファイル・29KB）を展開した中身だけで、check が【直す】を返した |
+| 2026-12-03 | 0.4.0: 辞書そのものを Lambda に置く形を作った | 飛峪さんの指示（「AWS は中継に過ぎない」）で、0.5.0 で今の形に替えた（0.4.0 の部品は Git の履歴にある） |
+| 2026-12-03 | 0.5.0: Mac の処理（engine・Mac の口）・Dify の流れ図・作業役・AWS の中継・進み具合の画面を作った | AWS につながない試験 23件が全部合った。Dify の流れ図を API で動かし、Qwen3.6 でトンボの文が 1回で合格した（25.1秒）。AWS の中継は、作る操作をこの環境で止められたので、まだ作っていない |
+| 2026-12-03 | ローカル LLM の小さな試し（下の表） | Qwen3.6・DeepSeek 9B とも、4文すべて Dify の流れ図を最後まで通り、答え合わせに合格した |
+
+### ローカル LLM の小さな試し（2026-12-03・T1 の例文 4文・Dify の流れ図を通した）
+
+見たのは「流れ図が最後まで動くか・合格したか・何回書かせたか・時間」だけです。訳の意味の良し悪しは、この試しでは決めていません（母語の人は見ていません）。結果の全部は `tests_llm/結果.jsonl`。
+
+| 文 | Qwen3.6（回・秒） | DeepSeek 9B（回・秒） |
+| --- | --- | --- |
+| C04 秋の空に、赤いトンボが飛んでいます。 | 合格 1回・25.8秒 | 合格 1回・48.9秒 |
+| B08 受験の前に、神社でお守りを買いました。 | 合格 2回・5.6秒 | 合格 2回・85.2秒 |
+| M38 明日の試験、お互いファイトだよ！ | 合格 1回・2.0秒 | 合格 3回・407.0秒 |
+| C07 冬の網走では、海が氷でおおわれます。 | 合格 1回・2.2秒（訳にタイ文字が混ざっていた。下の 1つめ） | 合格 1回・53.7秒 |
+
+- Qwen3.6 の C07 の訳に、タイ文字の語（เค็ม＝塩辛い）が混ざっていたのに、辞書の答え合わせ（`kh.py check`）は合格にした。T2 の訳の取り出し（`engine.extract`）で、クメール文字でない文字（タイ・ラオ・ミャンマー・ハングル・デーヴァナーガリー）が混ざった訳を書き直させるようにした。直したあと、同じ文は 2回めで、タイ文字の無い訳で合格した（44.2秒）。`kh.py check` の側は、まだ見落とす（直すと公開版の出力が変わるので、別に直す）
+- DeepSeek 9B は、考えてから答えるので、1回に 1〜2分かかる。M38 は 3回書いて 407.0秒。1回が 2分を超えても、Mac の口の空白送りで、Dify の呼び出しは切れなかった
+- 直したあとの C07 の 1回めは、Qwen3.6 が「メモリが足りない」（APC prefill memory budget）と返して止まった。この Mac に Inkling 2 Mini・DeepSeek 9B・Dify が同時に載っていたため。DeepSeek 9B が 5分使われずにメモリを空けたあとは、通った
+- Inkling 2 Mini は、別の測定に使っている間なので、まだ流していない
+- 動画（2026-12-03）: 進み具合の画面（API で 2文。約 3分）・Dify の元の画面（テスト実行の 2文。約 6分半）。置き場は、GridJapan/gj-project-5000-videos の `Qiita_Advent_Calendar/飛峪/media/gOpenKhmerDictionary/T2_AWS中継とDify_2026-12-03/`
