@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import hmac
 import json
+from decimal import Decimal
 import os
 import time
 import uuid
@@ -32,8 +33,15 @@ _sqs = boto3.client('sqs')
 _table = boto3.resource('dynamodb').Table(os.environ.get('TABLE', 'gOpenKhmerDictionary-jobs'))
 
 
+def _num(o):
+    """DynamoDB は数を Decimal で返すので、JSON にするときに int か float に戻す。"""
+    if isinstance(o, Decimal):
+        return int(o) if o == o.to_integral_value() else float(o)
+    raise TypeError(f'JSON にできない型: {type(o).__name__}')
+
+
 def _answer(code: int, body: dict) -> dict:
-    return {'statusCode': code, 'headers': {'Content-Type': 'application/json; charset=utf-8'}, 'body': json.dumps(body, ensure_ascii=False)}
+    return {'statusCode': code, 'headers': {'Content-Type': 'application/json; charset=utf-8'}, 'body': json.dumps(body, ensure_ascii=False, default=_num)}
 
 
 def _key_ok(event: dict) -> bool:

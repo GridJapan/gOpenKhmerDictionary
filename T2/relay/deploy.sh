@@ -61,7 +61,9 @@ else
   done
   aws lambda wait function-active --region "$R" --function-name "$FN"
   # 同時に動く数の上限（大量に呼ばれても料金が増えすぎないように）
-  aws lambda put-function-concurrency --region "$R" --function-name "$FN" --reserved-concurrent-executions 2 >/dev/null
+  # アカウントの同時実行の上限が小さい（新しいアカウントは 10）と、枠を取れずに断られる。そのときは枠を付けずに進む
+  aws lambda put-function-concurrency --region "$R" --function-name "$FN" --reserved-concurrent-executions 2 >/dev/null 2>&1 \
+    || echo "注意: 同時に動く数の枠（2）を付けられませんでした（アカウントの上限が小さいため）。枠なしで進みます"
 fi
 aws lambda wait function-updated --region "$R" --function-name "$FN"
 
