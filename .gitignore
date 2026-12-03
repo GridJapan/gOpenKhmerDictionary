@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 .DS_Store
 訳.jsonl
+T2/build/

@@ -1,10 +1,10 @@
 # gOpenKhmerDictionary
 
-日本語をクメール語（カンボジア語）に訳すための、小さな辞書と仕組みです。会話・若者の言い方・SNS のコメントを対象にしています。0.3.0 で、語りの文（日本を紹介するナレーションなど）と、「表の言い方」の見本を足しました。
+日本語をクメール語（カンボジア語）に訳すための、小さな辞書と仕組みです。会話・若者の言い方・SNS のコメントを対象にしています。0.3.0 で、語りの文（日本を紹介するナレーションなど）と、「表の言い方」の見本を足しました。0.4.0 で、同じ辞書を AWS Lambda に置いて HTTPS で引く手順を足しました（[T2/README.md](T2/README.md)）。
 
 翻訳の API もネットも使いません。手元の AI（Claude Code や Codex など）が、このリポジトリの手順を読み、辞書を引き、自分で訳し、スクリプトで確かめます。
 
-> 公開用の小さな版（0.3.0）です。設計と実験のために公開しています。辞書は、いちばん裏付けの強い若者の言い方 30語と、スライドの例を動かすための「表の言い方」11語だけです。訳の良し悪しは、カンボジアの学生さんたちに協力してもらい、確かめている途中です。大事な文は、クメール語の分かる人に見てもらってください。
+> 公開用の小さな版（0.4.0）です。設計と実験のために公開しています。辞書は、いちばん裏付けの強い若者の言い方 30語と、スライドの例を動かすための「表の言い方」11語だけです。訳の良し悪しは、カンボジアの学生さんたちに協力してもらい、確かめている途中です。大事な文は、クメール語の分かる人に見てもらってください。
 
 ## 試し方
 
@@ -41,6 +41,14 @@
 
    同じ文の 3通りの訳（Google 翻訳・Haiku だけ・Haiku＋辞書システム）を、同じ check にかけた結果が出ます。くわしくは [T1/README.md](T1/README.md)。
 
+5. 同じ辞書を、サーバーレス（AWS Lambda）に置いて、HTTPS で引けます。AWS につながずに確かめる試験は、次の 1行です
+
+   ```bash
+   python3 T2/local_test.py
+   ```
+
+   Lambda に置く手順・呼び方は [T2/README.md](T2/README.md)。
+
 ## 仕組み
 
 AI のモデルには手を入れません。追加の学習も、翻訳の API も使いません。訳す直前に要る分だけ辞書を見せ、書いたあとで機械が確実な誤りを止める、という作りです。
@@ -70,6 +78,7 @@ AI のモデルには手を入れません。追加の学習も、翻訳の API 
 | `AGENTS.md` | 訳す手順（ほかの AI 向け） |
 | `examples/` | 試し用の文 |
 | `T1/` | スライド「AI 翻訳を、もう一段良くする辞書システム」の例文・3通りの訳・動かすスクリプト（[T1/README.md](T1/README.md)） |
+| `T2/` | 同じ辞書を AWS Lambda（関数 URL）に置き、HTTPS で lookup・check を呼ぶための本体・試験・構築手順（[T2/README.md](T2/README.md)） |
 | `tests/` | スクリプトの出力を固定して確かめるための文（`python3 tools/kh.py selftest`） |
 
 ### 第一版の 30語
@@ -94,4 +103,4 @@ AI のモデルには手を入れません。追加の学習も、翻訳の API 
 
 A small Japanese → Khmer dictionary and workflow for local AI agents (Claude Code, Codex, etc.). No translation API and no network: the agent reads `SKILL.md` / `AGENTS.md`, looks up the tables with `tools/kh.py lookup`, writes the translation itself, and verifies it with `tools/kh.py check`. Python 3 standard library only.
 
-This is a small public edition (0.3.0) published for design and experiment. Its dictionary contains 30 youth/SNS expressions, each attested by multiple writers on two sites (YouTube and Facebook comments), plus 11 sample "table terms" (animals, Japan-specific things, a place name, youth slang) so that the examples of our slide deck can be run with `python3 T1/demo.py`. The translations are being reviewed with the help of Cambodian students; please have important text checked by a Khmer speaker.
+This is a small public edition (0.4.0) published for design and experiment. Its dictionary contains 30 youth/SNS expressions, each attested by multiple writers on two sites (YouTube and Facebook comments), plus 11 sample "table terms" (animals, Japan-specific things, a place name, youth slang) so that the examples of our slide deck can be run with `python3 T1/demo.py`. Since 0.4.0, the same lookup/check can also be served from AWS Lambda over HTTPS (`T2/README.md`). The translations are being reviewed with the help of Cambodian students; please have important text checked by a Khmer speaker.
