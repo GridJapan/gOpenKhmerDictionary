@@ -6,7 +6,6 @@
 - **Mac の処理は Dify の流れ図で動かします。** AWS から届いた依頼がきっかけになり、Mac の作業役が Dify の流れ図を動かします。どの段を通ったかは、Dify の画面で見られます
 - **決まりは Dify の側に書きません。** ヒントのカード・訳の取り出し方・答え合わせ・書き直しの依頼は、Mac の口（`server.py`）と辞書（`tools/kh.py`）の中にあります。Dify の流れ図は、Mac の口を呼ぶ順だけを持ちます
 - 訳すのはローカル LLM（Qwen3.6・DeepSeek 9B・Inkling 2 Mini など）です。翻訳の API は使いません
-- **いまどの段かは、独自の「進み具合の画面」（`monitor/`）で見られます。** Dify の元の画面は、API で流した実行を図の上で動かさないので、社内で作った、Dify の流れを回す自作の道具のフローの画面をまねて作りました
 
 2026-12-03 の時点: **AWS（東京）に中継を作り、外から呼んで、Mac の Dify が訳した 3文を受け取れました**（2〜7秒。「8. 記録」の「AWS を通した試し」）。
 
@@ -28,7 +27,6 @@ flowchart LR
     S["Mac の口<br>server.py :8799"]
     K[("辞書<br>tools/kh.py・data/")]
     L["ローカル LLM<br>Qwen3.6 :58371<br>DeepSeek 9B :8220<br>Inkling 2 Mini :8230"]
-    M["進み具合の画面<br>monitor/ :8800"]
   end
   C -- "POST /translate" --> U
   U -- "依頼を置く" --> D
@@ -39,7 +37,6 @@ flowchart LR
   F -- "host.docker.internal" --> S
   S --> K
   S --> L
-  M -. "2秒ごとに段の状態を読む<br>（Dify の管理の API）" .-> F
   C -- "GET /jobs/番号" --> U
   U -- "結果を読む" --> D
 ```
@@ -54,7 +51,10 @@ flowchart LR
 | Mac の口 `server.py` | Mac（127.0.0.1:8799） | `/lookup`・`/write`・`/check`。中身は `engine.py`（辞書とローカル LLM を呼ぶ） |
 | 辞書 `tools/kh.py`・`data/` | Mac | ヒントのカード（lookup）と答え合わせ（check） |
 | ローカル LLM | Mac（gLocalLLMManager の管理ウィンドウ） | 訳を書く |
-| 進み具合の画面 `monitor/` | Mac（127.0.0.1:8800） | Dify の流れ図を描き直し、いちばん新しい実行の段の状態を 2秒ごとに色で出す（動いている＝オレンジ・終わった＝緑・失敗＝赤）。原文・モデル・いまの段・訳と合否・ループの回数も出す |
+
+### 仕組みの外：確かめるための画面
+
+上の図と表は、依頼が通る部品だけです。ほかに、作った側が確かめるための「進み具合の画面」（`monitor/`・127.0.0.1:8800）があります。API で流した実行は Dify の元の画面の図では動きが見えないので、Dify の管理の API から段の状態を 2秒ごとに読み、動いている段・終わった段を色で出します。依頼の流れには入らず、止めていても翻訳は動きます。
 
 ## 2. シーケンス図（1文を訳す）
 
@@ -69,7 +69,6 @@ sequenceDiagram
   participant F as Dify 流れ図
   participant S as Mac の口<br>(server.py)
   participant L as ローカル LLM
-  participant M as 進み具合の画面
 
   C->>R: POST /translate {ja, scene, respect, llm}・x-api-key
   R->>D: 依頼を置く（status=queued）
@@ -87,9 +86,6 @@ sequenceDiagram
     S-->>F: 訳文（取り出した 1行）
     F->>S: ③ POST /check
     S-->>F: 合格か・指摘・書き直しの依頼
-  end
-  loop 2秒ごと
-    M->>F: 段の状態を読む（node-executions）
   end
   F-->>W: ④ km・passed・note・attempts
   W->>D: 結果を書く（status=done）
