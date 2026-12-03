@@ -3,7 +3,7 @@
 外から送られた日本語の文を、**Mac の中で**、辞書を引き（ヒントのカード）→ ローカル LLM が訳し → 辞書で答え合わせをして、クメール語の訳を返す仕組みです。
 
 - **AWS は中継だけです。** 依頼を受け付けて Mac へ渡し、Mac が書いた結果を返します。辞書も LLM も、AWS には置きません
-- **Mac の処理は Dify の流れ図で動かします。** AWS から届いた依頼がきっかけになり、Mac の作業役が Dify の流れ図を動かします。どの段を通ったかは、Dify の画面で見られます
+- **Mac の処理は Dify の流れ図で動かします。** AWS から届いた依頼がきっかけになり、Mac のワーカーが Dify の流れ図を動かします。どの段を通ったかは、Dify の画面で見られます
 - **決まりは Dify の側に書きません。** ヒントのカード・訳の取り出し方・答え合わせ・書き直しの依頼は、Mac の口（`server.py`）と辞書（`tools/kh.py`）の中にあります。Dify の流れ図は、Mac の口を呼ぶ順だけを持ちます
 - 訳すのはローカル LLM（Qwen3.6・DeepSeek 9B・Inkling 2 Mini など）です。翻訳の API は使いません
 
@@ -20,7 +20,7 @@ flowchart LR
     D[("DynamoDB<br>依頼と結果<br>1日で消える")]
   end
   subgraph MAC["Mac（M2 Max・96GB）"]
-    W["作業役<br>worker.py"]
+    W["ワーカー<br>worker.py"]
     subgraph DIFY["Dify（コンテナ）"]
       F["流れ図<br>gopen_flow.yml"]
     end
@@ -46,7 +46,7 @@ flowchart LR
 | 関数 URL ＋ Lambda | AWS | 鍵を確かめ、依頼を DynamoDB に置き、番号を SQS に入れる。20秒まで結果を待ち、できていれば返す |
 | SQS | AWS | 依頼の番号の列。Mac が取りに来るまで 1日残る |
 | DynamoDB | AWS | 依頼と結果。1日で消える（TTL） |
-| 作業役 `worker.py` | Mac | SQS から番号を取り、Dify の流れ図を API で動かし、結果を DynamoDB に書く。**Mac から AWS へ取りに行くので、Mac に外からの入口は要らない** |
+| ワーカー `worker.py` | Mac | SQS から番号を取り、Dify の流れ図を API で動かし、結果を DynamoDB に書く。**Mac から AWS へ取りに行くので、Mac に外からの入口は要らない** |
 | Dify の流れ図 `dify/gopen_flow.yml` | Mac（Dify 1.19.0・コンテナ） | ① 引く → ② LLM が書く → ③ 答え合わせ（②③ を 3回まで）→ ④ 訳を決める。どの段も Mac の口を呼ぶ |
 | Mac の口 `server.py` | Mac（127.0.0.1:8799） | `/lookup`・`/write`・`/check`。中身は `engine.py`（辞書とローカル LLM を呼ぶ） |
 | 辞書 `tools/kh.py`・`data/` | Mac | ヒントのカード（lookup）と答え合わせ（check） |
@@ -65,7 +65,7 @@ sequenceDiagram
   participant R as AWS 中継<br>(Lambda)
   participant Q as SQS
   participant D as DynamoDB
-  participant W as Mac 作業役<br>(worker.py)
+  participant W as Mac ワーカー<br>(worker.py)
   participant F as Dify 流れ図
   participant S as Mac の口<br>(server.py)
   participant L as ローカル LLM
@@ -112,10 +112,10 @@ sequenceDiagram
 | `server.py` | Mac の口（127.0.0.1:8799）。Dify の流れ図が 1段ずつ呼ぶ |
 | `dify/flow_build.py` | Dify の流れ図のファイル `dify/gopen_flow.yml` を作る（手で画面から直さず、これで作り直す） |
 | `dify/env.example`・`dify/docker-compose.override.example.yaml` | Dify の `docker/.env` で変えた行（秘密でない物）と、上書きの設定の見本（手順4） |
-| `dify/setup_dify.py` | Dify に流れ図を取り込み、公開し、作業役の鍵を作る |
+| `dify/setup_dify.py` | Dify に流れ図を取り込み、公開し、ワーカーの鍵を作る |
 | `dify/run_dify.py` | Dify の API で流れ図を 1回動かす |
 | `dify/record_video.js` | Dify の画面で流れ図が動く所を、動画に撮る |
-| `worker.py` | Mac の作業役（SQS → Dify → DynamoDB） |
+| `worker.py` | Mac のワーカー（SQS → Dify → DynamoDB） |
 | `monitor/monitor.py`・`monitor/index.html` | 進み具合の画面（127.0.0.1:8800） |
 | `monitor/record_monitor.js` | 進み具合の画面を、Dify の API で文を流しながら動画に撮る |
 | `relay/lambda_function.py` | AWS の中継 |
@@ -127,7 +127,7 @@ sequenceDiagram
 
 ## 4. 構築手順（Mac の側）
 
-要る物: Python 3.9 以上・[uv](https://docs.astral.sh/uv/)（作業役が boto3 を使うため）・Dify（セルフホスト。この手順は 1.19.0）・OpenAI 互換の口を持つローカル LLM。
+要る物: Python 3.9 以上・[uv](https://docs.astral.sh/uv/)（ワーカーが boto3 を使うため）・Dify（セルフホスト。この手順は 1.19.0）・OpenAI 互換の口を持つローカル LLM。
 
 ### 手順1　試験を通す
 
@@ -216,7 +216,7 @@ python3 T2/dify/flow_build.py
 python3 T2/dify/setup_dify.py
 ```
 
-Dify の管理者のアカウントを `~/dev/dify/admin_account.txt`（`email:`・`password:` の 2行）から読みます。作業役の鍵は `~/.config/gopenkhmerdictionary/dify_app_key` にできます（リポジトリに入れない）。
+Dify の管理者のアカウントを `~/dev/dify/admin_account.txt`（`email:`・`password:` の 2行）から読みます。ワーカーの鍵は `~/.config/gopenkhmerdictionary/dify_app_key` にできます（リポジトリに入れない）。
 
 ### 手順6　進み具合の画面を開く
 
@@ -247,7 +247,7 @@ SQS・DynamoDB・Lambda の実行ロール・Lambda・関数 URL を作り、最
 - 関数 URL の認証は `NONE` で、Lambda の中で鍵（`x-api-key`）を確かめます。鍵の無い依頼は 401 で断り、SQS にも DynamoDB にも入れません
 - 同時に動く数は 2 までにしています（大量に呼ばれても料金が増えすぎないように）
 
-### 手順2　Mac の作業役を起動する
+### 手順2　Mac のワーカーを起動する
 
 ```bash
 uv run --with boto3 python T2/worker.py
@@ -314,7 +314,7 @@ cd ~/.claude/skills/playwright-skill/skills/playwright-skill && NODE_PATH=$PWD/n
 ## 7. 気をつけること
 
 - **送った文**: 依頼の文と訳は、AWS の SQS と DynamoDB を通り、1日残ります。人に見せたくない文は送らないでください
-- **鍵**: 中継の鍵と Dify の作業役の鍵は、`~/.config/gopenkhmerdictionary/` にだけ置きます
+- **鍵**: 中継の鍵と Dify のワーカーの鍵は、`~/.config/gopenkhmerdictionary/` にだけ置きます
 - **時間**: ローカル LLM は 1つずつ訳します。依頼が重なると、順に待ちます
 - **できないこと**: 訳の意味の良し悪しは決めません。答え合わせが止めるのは「確実な誤り」（表の言い方を使っていない・口調・敬意・原文に無い人称 など）だけです
 
@@ -323,14 +323,14 @@ cd ~/.claude/skills/playwright-skill/skills/playwright-skill && NODE_PATH=$PWD/n
 | 日 | したこと | 結果 |
 | --- | --- | --- |
 | 2026-12-03 | 0.4.0: 辞書そのものを Lambda に置く形を作った | 飛峪さんの指示（「AWS は中継に過ぎない」）で、0.5.0 で今の形に替えた（0.4.0 の部品は Git の履歴にある） |
-| 2026-12-03 | 0.5.0: Mac の処理（engine・Mac の口）・Dify の流れ図・作業役・AWS の中継・進み具合の画面を作った | AWS につながない試験 23件が全部合った。Dify の流れ図を API で動かし、Qwen3.6 でトンボの文が 1回で合格した（25.1秒）。AWS の中継は、作る操作をこの環境で止められたので、まだ作っていない |
+| 2026-12-03 | 0.5.0: Mac の処理（engine・Mac の口）・Dify の流れ図・ワーカー・AWS の中継・進み具合の画面を作った | AWS につながない試験 23件が全部合った。Dify の流れ図を API で動かし、Qwen3.6 でトンボの文が 1回で合格した（25.1秒）。AWS の中継は、作る操作をこの環境で止められたので、まだ作っていない |
 | 2026-12-03 | ローカル LLM の小さな試し（下の表） | Qwen3.6・DeepSeek 9B とも、4文すべて Dify の流れ図を最後まで通り、答え合わせに合格した |
-| 2026-12-03 | 0.5.1: AWS（東京）に中継を作り、外から呼んだ（下の「AWS を通した試し」） | 鍵なしは 401 で断られた。鍵ありの 3文は、Mac の作業役が SQS から取り、Dify で訳し、20秒の待ちの中で訳が返った。途中で 2つ直した（下の表の下） |
+| 2026-12-03 | 0.5.1: AWS（東京）に中継を作り、外から呼んだ（下の「AWS を通した試し」） | 鍵なしは 401 で断られた。鍵ありの 3文は、Mac のワーカーが SQS から取り、Dify で訳し、20秒の待ちの中で訳が返った。途中で 2つ直した（下の表の下） |
 | 2026-12-04 | 0.5.2: Dify の立て方（1.19.0・変えた設定の全部と見本のファイル）と、Qwen3.6 のモデルの情報（出どころ・ライセンス・大きさ・動かし方）を書いた。Qwen3.6 のつなぎ先を環境変数で変えられるようにした | 試験 23件が全部合った |
 
 ### AWS を通した試し（2026-12-03 23:48・Qwen3.6・語りの文・普通）
 
-呼ぶ側（`client.py`）→ AWS の関数 URL → SQS・DynamoDB → Mac の作業役 → Dify の流れ図 → 訳、の全部の道を通しました。秒は、呼ぶ側で測った往復の時間です。
+呼ぶ側（`client.py`）→ AWS の関数 URL → SQS・DynamoDB → Mac のワーカー → Dify の流れ図 → 訳、の全部の道を通しました。秒は、呼ぶ側で測った往復の時間です。
 
 | 文 | 往復の秒 | Dify の中の秒 | 書いた回数 | 答え合わせ |
 | --- | ---: | ---: | ---: | --- |
