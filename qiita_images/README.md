@@ -14,3 +14,4 @@ https://raw.githubusercontent.com/GridJapan/gOpenKhmerDictionary/main/qiita_imag
 | フォルダ | 記事 |
 | --- | --- |
 | [lora_qwen4_m2max_2026-12/](lora_qwen4_m2max_2026-12/) | ローカルLLM: Qwen4-35B-A3B の LoRA を、M2 Max（96GB）の MLX で試した記録（2026-12-18〜20） |
+| [khmer_paper_survey_2026-12/](khmer_paper_survey_2026-12/) | 【論文執筆】カンボジアの若者の言葉を調査（アンケートの仕組みの図・画面） |
