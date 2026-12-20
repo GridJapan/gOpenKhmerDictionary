@@ -10,6 +10,9 @@
 | `fig4_daily_check_design.png` | 毎日の点検の設計（⚠ を出す 5つの条件。答えの速さは見ない） | 同 図4 |
 | `fig5_plan_daily_10_questions.png` | 形を変える案（答えの少ない項目から 10問ずつ） | 同 図5 |
 | `screen_compare3_pc.jpg` ほか `screen_*` の 7枚 | 3つの訳の比べ・意味の確かめ・学校で習った綴りの画面（PC・スマホ） | 同 画面/ |
+| `paper_fig1_flow.png` | 論文の図1: 語彙の作り方の流れ（2026-12-20 に足した） | gKhmerDictionary の論文の図（草案チェック/図/図1_作り方の流れ.png） |
+| `paper_fig2_writers_and_consistency.png` | 論文の図2: 書き手の数と割合・混用しない割合とでたらめの場合 | 同 図/図1_書き手の数と割合_混用しない割合.png |
+| `paper_fig3_media_compare.png` | 論文の図3: 媒体ごとの 10万字あたりの回数 | 同 草案チェック/図/図3_媒体の比べ.png |
 | `talk_07_1_recording_noise.png` | 掛け合いの画像（録音の環境の話） | 会話/07_1.png |
 | `gj_voice_console_status_090s.webp` | GJ Voice Console の「状態」タブ（クメール語の声が処理中。写っているのはキャラクター音声の依頼） | gKhmerVoiceMaker/GJVoiceConsole_アプリ再起動_2026-11-21/スクショ/090秒.webp |
 
