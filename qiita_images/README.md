@@ -1,0 +1,16 @@
+# qiita_images（Qiita の記事に使う画像）
+
+Qiita の記事（飛峪のアドベントカレンダー）に載せる画像の置き場です。Qiita は月の画像のアップロードの量の上限に達したため、画像はここに置き、記事からは次の形の URL で読みます。
+
+```
+https://raw.githubusercontent.com/GridJapan/gOpenKhmerDictionary/main/qiita_images/<フォルダ>/<ファイル>
+```
+
+- 置く物: 構成図・説明の図・画面・Codex などに作らせたイラスト
+- 記事ごとにフォルダを分けます。フォルダ名とファイル名は英数字にします（URL が読みやすくなるため）
+- 公開のリポジトリなので、個人名・顧客名・LAN のアドレス・API キー・評価用に伏せてある文が写る物は置きません。他人の著作物（アニメの絵など）も置きません
+- 元の素材は、記事の材料のリポジトリ（Qiita_Advent_Calendar/飛峪/media/）にも残してあります
+
+| フォルダ | 記事 |
+| --- | --- |
+| [lora_qwen4_m2max_2026-12/](lora_qwen4_m2max_2026-12/) | ローカルLLM: Qwen4-35B-A3B の LoRA を、M2 Max（96GB）の MLX で試した記録（2026-12-18〜20） |
