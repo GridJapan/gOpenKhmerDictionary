@@ -17,3 +17,4 @@ https://raw.githubusercontent.com/GridJapan/gOpenKhmerDictionary/main/qiita_imag
 | [khmer_paper_survey_2026-12/](khmer_paper_survey_2026-12/) | 【論文執筆】カンボジアの若者の言葉を調査（アンケートの仕組みの図・画面） |
 | [php2shell_al2023_2026-12/](php2shell_al2023_2026-12/) | 【PHP2Shell】Amazon Linux 2023 の dnf に修正版が出ない夜にやったこと、やらなかったこと（会話の吹き出し） |
 | [advent_summary_2026-12/](advent_summary_2026-12/) | 【総まとめ】動画5000本をAIに作らせたら、技術スタックがこうなった（GridHub の画面と、5,000本を達成したときの動きのサンプル） |
+| [stackchan_62fps_2026-12/](stackchan_62fps_2026-12/) | スタックちゃんの顔を28fpsから62fpsに！ マイコンの画面をぬるぬる動かす5つの方法【Rust】（シミュレーターの録画） |
